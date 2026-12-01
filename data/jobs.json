@@ -1,0 +1,82 @@
+[
+  {
+    "title": "Junior Software Engineer",
+    "company": "Microsoft",
+    "location": "Raleigh, NC",
+    "url": "https://example.com/job/1",
+    "source": "Manual",
+    "description": "Develop and maintain backend services using Python and SQL. Collaborate with engineering teams, participate in code reviews, and support cloud-based applications hosted in Azure."
+  },
+  {
+    "title": "Software Developer I",
+    "company": "Red Hat",
+    "location": "Remote",
+    "url": "https://example.com/job/2",
+    "source": "Manual",
+    "description": "Build REST APIs and backend solutions using Python, Django, PostgreSQL, and Docker. Work in Agile teams and contribute to CI/CD pipelines."
+  },
+  {
+    "title": "Backend Engineer",
+    "company": "Cisco",
+    "location": "Research Triangle Park, NC",
+    "url": "https://example.com/job/3",
+    "source": "Manual",
+    "description": "Design scalable microservices and process large datasets. Experience with Java, SQL, AWS, Docker, and distributed systems is preferred."
+  },
+  {
+    "title": "Associate Software Engineer",
+    "company": "IBM",
+    "location": "Durham, NC",
+    "url": "https://example.com/job/4",
+    "source": "Manual",
+    "description": "Develop enterprise applications using Java and Spring Boot. Write SQL queries, troubleshoot issues, and collaborate with global development teams."
+  },
+  {
+    "title": "Data Engineer I",
+    "company": "Fidelity Investments",
+    "location": "Remote",
+    "url": "https://example.com/job/5",
+    "source": "Manual",
+    "description": "Create ETL pipelines using Python and SQL. Work with cloud technologies, automate data processing, and support analytics initiatives."
+  },
+  {
+    "title": "Cloud Developer",
+    "company": "Amazon",
+    "location": "Remote",
+    "url": "https://example.com/job/6",
+    "source": "Manual",
+    "description": "Develop cloud-native applications using AWS services, Python, Terraform, and containerized deployment strategies using Docker."
+  },
+  {
+    "title": "Full Stack Developer",
+    "company": "Adobe",
+    "location": "Lehi, UT",
+    "url": "https://example.com/job/7",
+    "source": "Manual",
+    "description": "Build user-facing features with JavaScript and React while developing backend APIs using Python and PostgreSQL. Experience with Git required."
+  },
+  {
+    "title": "Automation Engineer",
+    "company": "Siemens",
+    "location": "Charlotte, NC",
+    "url": "https://example.com/job/8",
+    "source": "Manual",
+    "description": "Create automation solutions using Python, SQL Server, and Git. Support workflow optimization, data integration, and operational reporting."
+  },
+  {
+    "title": "Junior Platform Engineer",
+    "company": "SAS",
+    "location": "Cary, NC",
+    "url": "https://example.com/job/9",
+    "source": "Manual",
+    "description": "Support infrastructure automation using Terraform and AWS. Develop internal tooling with Python and collaborate with cloud engineering teams."
+  },
+  {
+    "title": "Application Developer",
+    "company": "Lenovo",
+    "location": "Morrisville, NC",
+    "url": "https://example.com/job/10",
+    "source": "Manual",
+    "description": "Develop and maintain internal business applications. Work with SQL databases, Python services, REST APIs, and modern software development practices."
+  }
+]

@@ -1,0 +1,13 @@
+<h1>Job Search Intelligence</h1>
+
+<p>Total Jobs: {{ jobs|length }}</p>
+
+<ul>
+{% for job in jobs %}
+    <li>
+        {{ job.title }} -
+        {{ job.company }} -
+        {{ job.location }}
+    </li>
+{% endfor %}
+</ul>

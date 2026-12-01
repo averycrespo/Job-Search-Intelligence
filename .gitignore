@@ -1,2 +1,5 @@
 private/
 *.pyc
+.venv/
+__pycache__/
+jobintel/settings.py
