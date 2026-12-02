@@ -6,14 +6,12 @@ SKILLS = [
     "C++",
     "Docker", 
     "Kubernetes", 
-    "AWS", 
     "React", 
     "Node", 
     "Angular", 
     "Vue", 
     "Terraform", 
     "Git",
-    "React",
     "Tailwind",
     "REST",
     "Azure", 
@@ -22,17 +20,21 @@ SKILLS = [
 ]
 
 from collections import Counter
-
 from dashboard.models import Job
+import re
 
 def extract_skill_counts(jobs):
     counter = Counter()
 
-    for job in Job.objects.all():
+    for job in jobs():
         description = job.description.lower()
 
         for skill in SKILLS:
-            if skill.lower() in description:
+            # Regex pattern: 
+            #   Prevent a match if a letter/digit/underscore comes before the skill | 
+            #   punctuation literal (ex: C++)
+            pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
+            if re.search(pattern, job.description, flags=re.IGNORECASE):
                 counter[skill] += 1
 
     return counter.most_common() 

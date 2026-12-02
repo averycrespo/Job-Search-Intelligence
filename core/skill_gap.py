@@ -84,5 +84,6 @@ def find_highest_impact_skill(skill_counts):
 
     return max(
         missing_skills,
-        key=lambda x: x[1]
+        key=lambda x: x[1],
+        default=None # Default when no detected skills / all are present
     )
