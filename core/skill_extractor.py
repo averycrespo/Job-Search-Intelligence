@@ -27,7 +27,6 @@ def extract_skill_counts(jobs):
     counter = Counter()
 
     for job in jobs():
-        description = job.description.lower()
 
         for skill in SKILLS:
             # Regex pattern: 

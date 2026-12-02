@@ -1,5 +1,31 @@
 <h1>Job Search Intelligence</h1>
 
+<!-- Form for filtering -->
+<form method="get">
+    <label for="job-search">Search by job title</label>
+    <input
+        id="job-search"
+        name="q"
+        type="search"
+        value="{{ query }}"
+        placeholder="e.g. Python"
+    >
+    <button type="submit">Search</button>
+</form>
+
+<!-- Form for updating skills -->
+<form method="post">
+    {% csrf_token %}
+    <label for="my-skills">My skills (comma-separated)</label>
+    <input
+        id="my-skills"
+        name="skills"
+        value="{{ skills_text }}"
+        placeholder="Python, SQL, Git"
+    >
+    <button type="submit">Save skills</button>
+</form>
+
 <p>Total Jobs Analyzed: {{ jobs|length }}</p>
 
 <p>
