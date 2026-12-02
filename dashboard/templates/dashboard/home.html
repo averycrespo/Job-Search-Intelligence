@@ -1,6 +1,31 @@
 <h1>Job Search Intelligence</h1>
 
-<p>Total Jobs: {{ jobs|length }}</p>
+<p>Total Jobs Analyzed: {{ jobs|length }}</p>
+
+<p>
+    Coverage:
+    {{ market_coverage.coverage }}%
+</p>
+
+<p>
+    Matched Demand:
+    {{ market_coverage.matched_demand }}
+</p>
+
+<p>
+    Total Demand:
+    {{ market_coverage.total_demand }}
+</p>
+
+<p> Recommended Next Skill : {{highest_impact_skill.0}} </p>
+
+<p> Matched Skills: </p>
+<ul>
+    {% for skill in coverage_data.matched_skills %}
+        <li>{{skill}} </li>
+    {% endfor %}
+
+</ul>
 
 
 <h3> Top Skills </h3>
@@ -9,6 +34,13 @@
         <li>{{skill}} - {{count}}</li>
     {% endfor %}
 
+</ul>
+
+<h3> Skills to Learn </h3>
+<ul> 
+    {% for gap in skill_gaps %}
+    <li> {{gap.skill}} - {{gap.count}}</li>
+    {% endfor %}
 </ul>
 
 <h3> Top Companies </h3>

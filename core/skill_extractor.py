@@ -15,7 +15,10 @@ SKILLS = [
     "Git",
     "React",
     "Tailwind",
-    "REST"
+    "REST",
+    "Azure", 
+    "AWS", 
+    "Google Cloud", 
 ]
 
 from collections import Counter
@@ -50,3 +53,11 @@ def get_top_locations(jobs):
 
     return counter.most_common()
 
+# Generic function for list of items
+def get_top_values(items, extractor, limit=10):
+    counter = Counter()
+
+    for item in items:
+        counter[extractor(item)] += 1
+    
+    return counter.most_common(limit)
