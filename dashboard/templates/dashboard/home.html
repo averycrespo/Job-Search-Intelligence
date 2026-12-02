@@ -17,7 +17,11 @@
     {{ market_coverage.total_demand }}
 </p>
 
-<p> Recommended Next Skill : {{highest_impact_skill.0}} </p>
+{% if highest_impact_skill %}
+<p>Recommended next skill: {{ highest_impact_skill.0 }}</p>
+{% else %}
+<p>No skill recommendation yet.</p>
+{% endif %}
 
 <p> Matched Skills: </p>
 <ul>
