@@ -2,12 +2,40 @@
 
 <p>Total Jobs: {{ jobs|length }}</p>
 
+
+<h3> Top Skills </h3>
+<ul>
+    {% for skill, count in skill_counts %}
+        <li>{{skill}} - {{count}}</li>
+    {% endfor %}
+
+</ul>
+
+<h3> Top Companies </h3>
+<ul>
+    {% for company, count in top_companies %}
+        <li>{{company}} - {{count}}</li>
+    {% endfor %}
+
+</ul>
+
+<h3> Top Locations </h3>
+<ul>
+    {% for location, count in top_locations %}
+        <li>{{location}} - {{count}}</li>
+    {% endfor %}
+
+</ul>
+
+
+<h3> All Jobs </h3>
 <ul>
 {% for job in jobs %}
     <li>
         {{ job.title }} -
         {{ job.company }} -
-        {{ job.location }}
+        {{ job.location }} - 
+        {{ job.description }}
     </li>
 {% endfor %}
 </ul>

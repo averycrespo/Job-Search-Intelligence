@@ -78,5 +78,13 @@
     "url": "https://example.com/job/10",
     "source": "Manual",
     "description": "Develop and maintain internal business applications. Work with SQL databases, Python services, REST APIs, and modern software development practices."
+  },
+  {
+    "title": "Senior Software Engineer",
+    "company": "Microsoft",
+    "location": "Raleigh, NC",
+    "url": "https://example.com/job/11",
+    "source": "Manual",
+    "description": "Develop and maintain junior engineers and other team members. Collaborate with engineering teams, participate in code reviews, and support cloud-based applications hosted in AWS/Azure."
   }
 ]
