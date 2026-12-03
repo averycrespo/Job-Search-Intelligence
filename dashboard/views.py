@@ -1,12 +1,38 @@
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect, render, get_object_or_404
 from django.http import HttpResponse
-from .models import Job
+from .models import Job, Skill
+from django.db.models import Count
 from core.skill_extractor import extract_skill_counts, get_top_companies, get_top_locations
 from core.skill_gap import find_skill_gaps, calculate_skill_coverage, calculate_market_coverage_score, find_highest_impact_skill, USER_SKILLS
 
-# Create your views here.
+
+# TODO: Skill Detail Page
+#       Jobs By Skill Page
+#       Related Skills
+
+def skill_detail(request, skill_id):
+    skill = get_object_or_404(Skill, pk=skill_id)
+    jobs = skill.jobs.all()
+    return render(request,
+        "dashboard/skill_detail.html", 
+        {
+            "skill": skill, 
+            "jobs": jobs,
+        }
+    
+    )
+
+
+
 def home(request):
 
+    jobs = Job.objects.all()
+
+    skills = (Skill.objects.all()
+        .annotate(job_count=Count("jobs"))
+        .order_by("-job_count")
+    )
+    print(list(skills))
     # ---------  User Skill Form Submission --------- 
     if request.method == "POST":
         raw_skills = request.POST.get("skills", "")
@@ -23,24 +49,31 @@ def home(request):
 
     # --------- User Query for Job Listings --------- 
     query = request.GET.get("q", "").strip()
-    jobs = Job.objects.all()
+    
 
     if query:
         jobs = jobs.filter(title__icontains=query)
     # -----------------------------------------------
 
-    skill_counts = extract_skill_counts(jobs)
+    skill_counts = extract_skill_counts()
+
     top_companies = get_top_companies(jobs)
+
     top_locations = get_top_locations(jobs)
+
     skill_gaps = find_skill_gaps(skill_counts, user_skills)
+
     coverage_data = calculate_skill_coverage(skill_counts, user_skills)
+
     market_coverage = calculate_market_coverage_score(skill_counts, user_skills)
+
     highest_impact_skill = find_highest_impact_skill(skill_counts, user_skills)
 
     return render(request,"dashboard/home.html",
         {
             "query": query,
             "skills_text": ", ".join(saved_skills),
+            "skills": skills, 
             "jobs": jobs,
             "skill_counts": skill_counts,
             "top_companies": top_companies,

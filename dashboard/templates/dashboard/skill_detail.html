@@ -1,0 +1,20 @@
+<h1>{{ skill.name }}</h1>
+
+<p>
+    Number of Jobs:
+    {{ jobs|length }}
+</p>
+
+<h2>Jobs Requiring {{ skill.name }}</h2>
+
+<ul>
+{% for job in jobs %}
+    <li>
+        {{ job.title }}
+        -
+        {{ job.company }}
+        -
+        {{ job.location }}
+    </li>
+{% endfor %}
+</ul>

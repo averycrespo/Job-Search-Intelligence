@@ -59,12 +59,15 @@
 
 
 <h3> Top Skills </h3>
-<ul>
-    {% for skill, count in skill_counts %}
-        <li>{{skill}} - {{count}}</li>
-    {% endfor %}
 
-</ul>
+{% for skill in skills %}
+    <li>
+        <a href="{% url 'skill_detail' skill.id %}">
+            {{ skill.name }}
+        </a>
+        ({{ skill.job_count }})
+    </li>
+{% endfor %}
 
 <h3> Skills to Learn </h3>
 <ul> 
