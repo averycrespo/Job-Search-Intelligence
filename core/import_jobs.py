@@ -43,3 +43,4 @@ def import_jobs():
 
 if __name__ == "__main__":
     import_jobs()
+    populate_job_skills()

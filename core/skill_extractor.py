@@ -20,23 +20,19 @@ SKILLS = [
 ]
 
 from collections import Counter
-from dashboard.models import Job
+from django.db.models import Count
+from dashboard.models import Job, Skill
 import re
 
-def extract_skill_counts(jobs):
-    counter = Counter()
-
-    for job in jobs():
-
-        for skill in SKILLS:
-            # Regex pattern: 
-            #   Prevent a match if a letter/digit/underscore comes before the skill | 
-            #   punctuation literal (ex: C++)
-            pattern = rf"(?<!\w){re.escape(skill)}(?!\w)"
-            if re.search(pattern, job.description, flags=re.IGNORECASE):
-                counter[skill] += 1
-
-    return counter.most_common() 
+def extract_skill_counts():
+    skills = (
+        Skill.objects
+        .annotate(
+            job_count=Count("jobs")
+        )
+        .order_by("-job_count")
+    )
+    return [(skill.name, skill.job_count) for skill in skills]
 
 def get_top_companies(jobs):
     counter = Counter()
