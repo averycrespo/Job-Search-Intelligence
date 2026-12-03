@@ -1,19 +1,6 @@
 from dashboard.models import Job, Skill
+from core.skill_extractor imoport SKILLS
 import re
-
-SKILLS = [
-    "Python",
-    "Java",
-    "JavaScript",
-    "SQL",
-    "AWS",
-    "Azure",
-    "Docker",
-    "Terraform",
-    "Django",
-    "React",
-    "Git"
-]
 
 def populate_job_skills():
     for job in Job.objects.all():
