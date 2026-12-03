@@ -1,0 +1,19 @@
+<h1>Saved jobs</h1>
+<a href="{% url 'home' %}">Back to job search</a>
+
+<ul>
+    {% for job in jobs %}
+        <li>
+            <a href="{{ job.url }}">{{ job.title }}</a>
+            — {{ job.company }} · {{ job.location }}
+
+            <form method="post" action="{% url 'update_saved_job' job.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="return_to" value="saved_jobs">
+                <button type="submit" name="action" value="remove">Remove</button>
+            </form>
+        </li>
+    {% empty %}
+        <li>No saved jobs yet.</li>
+    {% endfor %}
+</ul>
