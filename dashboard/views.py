@@ -13,11 +13,15 @@ from core.skill_gap import find_skill_gaps, calculate_skill_coverage, calculate_
 def skill_detail(request, skill_id):
     skill = get_object_or_404(Skill, pk=skill_id)
     jobs = skill.jobs.all()
+    query = request.GET.get("q", "").strip()
+    if query:
+        jobs = jobs.filter(title__icontains=query)
     return render(request,
         "dashboard/skill_detail.html", 
         {
             "skill": skill, 
             "jobs": jobs,
+            "query": query
         }
     
     )
@@ -28,11 +32,7 @@ def home(request):
 
     jobs = Job.objects.all()
 
-    skills = (Skill.objects.all()
-        .annotate(job_count=Count("jobs"))
-        .order_by("-job_count")
-    )
-    print(list(skills))
+    
     # ---------  User Skill Form Submission --------- 
     if request.method == "POST":
         raw_skills = request.POST.get("skills", "")
@@ -44,7 +44,6 @@ def home(request):
     # Defaulted to MY own saved skills if user has not submitted any skills 
     saved_skills = request.session.get("my_skills", sorted(USER_SKILLS))
     user_skills = {skill.casefold() for skill in saved_skills}
-    # -----------------------------------------------
 
 
     # --------- User Query for Job Listings --------- 
@@ -53,9 +52,15 @@ def home(request):
 
     if query:
         jobs = jobs.filter(title__icontains=query)
-    # -----------------------------------------------
 
-    skill_counts = extract_skill_counts()
+
+    skills = (
+        Skill.objects.filter(jobs__in=jobs)
+        .annotate(job_count=Count("jobs"))
+        .order_by("-job_count")
+    )
+
+    skill_counts = [(skill.name, skill.job_count) for skill in skills]
 
     top_companies = get_top_companies(jobs)
 
@@ -68,6 +73,13 @@ def home(request):
     market_coverage = calculate_market_coverage_score(skill_counts, user_skills)
 
     highest_impact_skill = find_highest_impact_skill(skill_counts, user_skills)
+    recommended_skill = None
+    if highest_impact_skill:
+        recommended_name, _ = highest_impact_skill
+        recommended_skill = next(
+            (skill for skill in skills if skill.name == recommended_name), 
+            None
+        )
 
     return render(request,"dashboard/home.html",
         {
@@ -81,6 +93,7 @@ def home(request):
             "skill_gaps": skill_gaps,
             "coverage_data": coverage_data, 
             "market_coverage": market_coverage,
-            "highest_impact_skill": highest_impact_skill
+            "highest_impact_skill": highest_impact_skill,
+            "recommended_skill": recommended_skill
         }
     )

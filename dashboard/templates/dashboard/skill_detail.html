@@ -1,3 +1,7 @@
+<a href="{% url 'home' %}{% if query %}?q={{ query|urlencode }}{% endif %}">
+    Back to results
+</a>
+
 <h1>{{ skill.name }}</h1>
 
 <p>
@@ -10,7 +14,7 @@
 <ul>
 {% for job in jobs %}
     <li>
-        {{ job.title }}
+        <a href="{{ job.url }}">{{ job.title }}</a>
         -
         {{ job.company }}
         -

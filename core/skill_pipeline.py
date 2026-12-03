@@ -1,4 +1,5 @@
 from dashboard.models import Job, Skill
+import re
 
 SKILLS = [
     "Python",
@@ -16,8 +17,7 @@ SKILLS = [
 
 def populate_job_skills():
     for job in Job.objects.all():
-        job.skills.clear()
-        extract_skills_for_job(job)
+        sync_job_skills(job)
 
 def extract_skills_for_job(job):
     description = job.description.lower()
@@ -33,17 +33,21 @@ def extract_skills_for_job(job):
 def extract_skills(description):
     found_skills = []
     description = description.lower()
-    for skill in SKILLS:
-        if skill.lower() in description:
-            found_skills.append(skill)
+    for skill_name in SKILLS:
+        pattern = rf"(?<!\w){re.escape(skill_name)}(?!\w)"
+        if re.search(pattern, description, flags=re.IGNORECASE):
+            found_skills.append(skill_name)
     return found_skills
 
 
 def sync_job_skills(job):
 
-    found_skils = extract_skills(job.description)
+    found_skills = extract_skills(job.description)
+    skill_objects = []
 
     for skill_name in found_skills:
         skill, _ = Skill.objects.get_or_create(name=skill_name)
-        job.skills.add(skill)
-        return found_skills
+        skill_objects.append(skill)
+
+    job.skills.set(skill_objects)
+    return found_skills

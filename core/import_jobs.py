@@ -1,6 +1,9 @@
 import csv
 import os
 import sys
+django.setup()
+from core.skill_pipeline import populate_job_skills
+from dashboard.models import Job
 
 BASE_DIR = os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
