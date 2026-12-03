@@ -1,24 +1,16 @@
-import csv
+import json
 import os
 import sys
-django.setup()
-from core.skill_pipeline import populate_job_skills
-from dashboard.models import Job
 
-BASE_DIR = os.path.dirname(
-    os.path.dirname(os.path.abspath(__file__))
-)
-
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "jobintel.settings")
 
-os.environ.setdefault(
-    "DJANGO_SETTINGS_MODULE",
-    "jobintel.settings"
-)
+import django
 
-import django, json
 django.setup()
 
+from core.skill_pipeline import populate_job_skills
 from dashboard.models import Job
 
 def import_jobs():
