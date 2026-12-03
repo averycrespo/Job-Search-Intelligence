@@ -16,6 +16,8 @@
 </select>
 
 
+<a href="{% url 'saved_jobs' %}">Saved jobs</a> 
+
 
 <form method="get">
     <!-- Form for filtering by JOB TITLE -->
@@ -147,6 +149,14 @@
         {{ job.company }} -
         {{ job.location }} - 
         {{ job.description }}
+        <form method="post" action="{% url 'update_saved_job' job.pk %}{% if filter_query %}?{{ filter_query }}{% endif %}">
+            {% csrf_token %}
+            {% if job.pk in saved_job_ids %}
+                <button type="submit" name="action" value="remove">Remove</button>
+            {% else %}
+                <button type="submit" name="action" value="save">Save</button>
+            {% endif %}
+        </form>
     </li>
 {% endfor %}
 </ul>

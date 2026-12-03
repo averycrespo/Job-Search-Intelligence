@@ -5,6 +5,8 @@ from django.db.models import Count
 from core.skill_extractor import extract_skill_counts, get_top_companies, get_top_locations
 from core.skill_gap import find_skill_gaps, calculate_skill_coverage, calculate_market_coverage_score, find_highest_impact_skill, USER_SKILLS
 from urllib.parse import urlencode
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 # TODO: Skill Detail Page
 #       Jobs By Skill Page
@@ -13,6 +15,38 @@ from urllib.parse import urlencode
 # py manage.py makemigrations dashboard
 # py manage.py migrate 
 # py manage.py test dashboard.tests
+
+
+@require_POST
+def update_saved_job(request, job_id):
+    job = get_object_or_404(Job, pk=job_id)
+    saved_job_ids = set(request.session.get("saved_job_ids", []))
+
+
+    if request.POST.get("action") == "remove":
+        saved_job_ids.discard(job.pk)
+    else:
+        saved_job_ids.add(job.pk)
+
+    request.session["saved_job_ids"] = sorted(saved_job_ids)
+
+    if request.POST.get("return_to") == "saved_jobs":
+        return redirect("saved_jobs")
+
+    home_url = reverse("home")
+    filter_query = request.GET.urlencode()
+    if filter_query:
+        home_url = f"{home_url}?{filter_query}"
+
+    return redirect(home_url)
+
+
+def saved_jobs(request):
+    saved_job_ids = request.session.get("saved_job_ids", [])
+    jobs = Job.objects.filter(pk__in=saved_job_ids).order_by("title", "pk")
+
+    return render(request, "dashboard/saved_jobs.html", {"jobs": jobs})
+
 
 
 def skill_detail(request, skill_id):
@@ -159,6 +193,7 @@ def home(request):
             "projected_coverage": projected_coverage,
             "location_options": location_options,
             "selected_location": selected_location,
-            "filter_query": filter_query 
+            "filter_query": filter_query,
+            "saved_job_ids": request.session.get("saved_job_ids", [])
         }
     )
