@@ -1,4 +1,4 @@
-<a href="{% url 'home' %}{% if query %}?q={{ query|urlencode }}{% endif %}">
+<a href="{% url 'home' %}{% if filter_query %}?{{ filter_query }}{% endif %}">
     Back to results
 </a>
 
@@ -8,6 +8,15 @@
     Number of Jobs:
     {{ jobs|length }}
 </p>
+
+{% if related_skills %}
+    <h2>Related skills</h2>
+    <ul>
+        {% for related_skill in related_skills %}
+            <li>{{ related_skill.name }} ({{ related_skill.job_count }})</li>
+        {% endfor %}
+    </ul>
+{% endif %}
 
 <h2>Jobs Requiring {{ skill.name }}</h2>
 

@@ -22,6 +22,9 @@ class Command(BaseCommand):
         except (OSError, json.JSONDecodeError) as e:
             raise CommandError(f"Could not read {path}: {e}") from e
 
+        if not isinstance(rows, list):
+            raise CommandError("Expected a JSON list of job postings.")
+
         added = 0
         updated = 0
         unchanged = 0
@@ -29,6 +32,11 @@ class Command(BaseCommand):
 
         required_fields = ("url", "title", "company", "location", "description")
         for row_number, row in enumerate(rows, start=1):
+            if not isinstance(row, dict):
+                self.stdout.write(f"Skipping row {row_number}: expected a JSON object")
+                skipped += 1
+                continue
+
             invalid_fields = []
 
             for field in required_fields:

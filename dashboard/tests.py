@@ -3,7 +3,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from django.core.management import call_command
+from django.core.management import call_command, CommandError
 from django.test import TestCase
 
 from dashboard.models import Job, Skill
@@ -83,3 +83,19 @@ class ImportJobTests(TestCase):
         self.assertIn(
             "Added: 0, Updated: 0, Unchanged: 1, Skipped: 0", unchanged_output.getvalue()
         )
+
+
+    def test_rejects_json_object_instead_of_list(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "jobs.json"
+            path.write_text(
+                json.dumps({"title": "Backend Developer"}),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesMessage(
+                CommandError, "Expected a JSON list of job postings."
+            ):
+                call_command("import_jobs", str(path))
+
+        self.assertEqual(Job.objects.count(), 0)

@@ -19,7 +19,7 @@ class Job(models.Model):
 
     source = models.CharField(max_length=50, default="Manual")
 
-    url = models.URLField(max_length=1000)
+    url = models.URLField(max_length=1000, unique=True)
     date_posted = models.DateField(null=True, blank=True)
     created_at = models.DateField(auto_now_add=True)
 
