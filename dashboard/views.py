@@ -157,8 +157,6 @@ def home(request):
     market_coverage = calculate_market_coverage_score(skill_counts, user_skills)
 
     highest_impact_skill = find_highest_impact_skill(skill_counts, user_skills)
-
-
     
     recommended_skill = None
     projected_coverage = None
@@ -170,10 +168,31 @@ def home(request):
             (skill for skill in skills if skill.name == recommended_name), 
             None
         )
+        recommended_skills = user_skills | {recommended_name.casefold()}
+        projected_coverage = calculate_market_coverage_score(
+            skill_counts, recommended_skills
+        )["coverage"]
 
+    total_jobs = len(jobs)
+
+    missing_skills = [
+        skill for skill in skills
+        if skill.name.casefold() not in user_skills
+    ][:5]
+
+    ranked_missing_skills = []
+    for skill in missing_skills:
         # Potential skill coverage if user learned highest_impact_skill
-        projected_skills = user_skills | {recommended_name.casefold()}
-        projected_coverage = calculate_market_coverage_score(skill_counts, projected_skills)["coverage"]
+        projected_skills = user_skills | {skill.name.casefold()}
+        skill_projected_coverage = calculate_market_coverage_score(
+            skill_counts, projected_skills
+        )["coverage"]
+
+        ranked_missing_skills.append({
+            "skill": skill,
+            "posting_share": round(100 * skill.job_count / total_jobs),
+            "projected_coverage": skill_projected_coverage,
+        })
         
 
     return render(request,"dashboard/home.html",
@@ -194,6 +213,8 @@ def home(request):
             "location_options": location_options,
             "selected_location": selected_location,
             "filter_query": filter_query,
-            "saved_job_ids": request.session.get("saved_job_ids", [])
+            "saved_job_ids": request.session.get("saved_job_ids", []),
+            "ranked_missing_skills": ranked_missing_skills,
+            "total_jobs": total_jobs
         }
     )

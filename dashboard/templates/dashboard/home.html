@@ -124,6 +124,32 @@
     {% endfor %}
 </ul>
 
+{% if ranked_missing_skills %}
+    <h3>Skills to learn</h3>
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Skill</th>
+                <th scope="col">Matching postings that mention it</th>
+                <th scope="col">Coverage if learned</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in ranked_missing_skills %}
+                <tr>
+                    <th scope="row">
+                        <a href="{% url 'skill_detail' row.skill.pk %}{% if filter_query %}?{{ filter_query }}{% endif %}">
+                            {{ row.skill.name }}
+                        </a>
+                    </th>
+                    <td>{{ row.skill.job_count }} of {{ total_jobs }} ({{ row.posting_share }}%)</td>
+                    <td>{{ market_coverage.coverage }}% → {{ row.projected_coverage }}%</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endif %}
+
 <h3> Top Companies </h3>
 <ul>
     {% for company, count in top_companies %}
