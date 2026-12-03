@@ -86,5 +86,13 @@
     "url": "https://example.com/job/11",
     "source": "Manual",
     "description": "Develop and maintain junior engineers and other team members. Collaborate with engineering teams, participate in code reviews, and support cloud-based applications hosted in AWS/Azure."
+  },
+  {
+    "title": "Junior Software Engineer",
+    "company": "Microsoft",
+    "location": "Miami, FL",
+    "url": "https://example.com/job/12",
+    "source": "Manual",
+    "description": "Java/C/AWS/Azure."
   }
 ]
