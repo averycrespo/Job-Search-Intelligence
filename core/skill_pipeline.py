@@ -1,5 +1,5 @@
 from dashboard.models import Job, Skill
-from core.skill_extractor imoport SKILLS
+from core.skill_extractor import SKILLS
 import re
 
 def populate_job_skills():
