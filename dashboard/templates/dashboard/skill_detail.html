@@ -4,6 +4,14 @@
 
 <h1>{{ skill.name }}</h1>
 
+{% if latest_run %}
+    <p>
+        Using postings from
+        <a href="{% url 'import_run_detail' latest_run.pk %}">run {{ latest_run.pk }}</a>
+        ({{ latest_run.finished_at|date:"M j, Y, g:i A T" }}).
+    </p>
+{% endif %}
+
 <p>
     Number of Jobs:
     {{ jobs|length }}

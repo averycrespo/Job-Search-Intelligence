@@ -6,7 +6,12 @@ from tempfile import TemporaryDirectory
 from django.core.management import call_command, CommandError
 from django.test import TestCase
 
-from dashboard.models import Job, Skill
+from dashboard.models import IngestionRun, Job, PostingObservation, Skill
+from datetime import timedelta
+from urllib.parse import urlencode
+
+from django.urls import reverse
+from django.utils import timezone
 
 
 class ImportJobTests(TestCase):
@@ -99,3 +104,72 @@ class ImportJobTests(TestCase):
                 call_command("import_jobs", str(path))
 
         self.assertEqual(Job.objects.count(), 0)
+
+class LatestSuccessfulRunTests(TestCase):
+    def test_covar_views_use_latest_successful_run(self):
+        source = "Greenhouse/CoVar"
+        now = timezone.now()
+
+        job_fields = {
+            "company": "CoVar",
+            "location": "Remote",
+            "description": "Experience with Python",
+            "source": source,
+        }
+        older_job = Job.objects.create(
+            title="Job that left the board",
+            url="https://example.com/jobs/older",
+            **job_fields,
+        )
+        current_job = Job.objects.create(
+            title="Job still on the board",
+            url="https://example.com/jobs/current",
+            **job_fields,
+        )
+        python = Skill.objects.create(name="Python")
+        python.jobs.add(older_job, current_job)
+
+        older_run = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=2),
+        )
+        latest_success = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=1),
+        )
+        IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.FAILED,
+            finished_at=now,
+        )
+
+        PostingObservation.objects.bulk_create([
+            PostingObservation(run=older_run, job=older_job, skill_names=["Python"]),
+            PostingObservation(run=older_run, job=current_job, skill_names=["Python"]),
+            PostingObservation(run=latest_success, job=current_job, skill_names=["Python"]),
+        ])
+
+        filters = {"source": source}
+        run_url = reverse("import_run_detail", args=[latest_success.pk])
+        skill_url = reverse("skill_detail", args=[python.pk])
+        filtered_skill_url = f"{skill_url}?{urlencode(filters)}"
+
+        dashboard = self.client.get(reverse("home"), filters)
+        self.assertContains(dashboard, f'href="{run_url}"')
+        self.assertContains(dashboard, f'href="{filtered_skill_url}"')
+        self.assertEqual(list(dashboard.context["jobs"]), [current_job])
+        self.assertEqual(dashboard.context["latest_run"], latest_success)
+
+        detail = self.client.get(filtered_skill_url)
+        self.assertContains(detail, f'href="{run_url}"')
+        self.assertEqual(list(detail.context["jobs"]), [current_job])
+        self.assertEqual(detail.context["latest_run"], latest_success)
+
+        history = self.client.get(reverse("import_run_detail", args=[older_run.pk]))
+        self.assertEqual(history.status_code, 200)
+        self.assertCountEqual(
+            [observation.job_id for observation in history.context["observations"]],
+            [older_job.pk, current_job.pk],
+        )
