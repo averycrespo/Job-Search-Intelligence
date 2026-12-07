@@ -62,7 +62,13 @@
     <button type="submit">Save skills</button>
 </form>
 
-
+{% if latest_run %}
+    <p>
+        Using postings from
+        <a href="{% url 'import_run_detail' latest_run.pk %}">run {{ latest_run.pk }}</a>
+        ({{ latest_run.finished_at|date:"M j, Y, g:i A T" }}).
+    </p>
+{% endif %}
 
 <!-- DATA SECTIONS -->
 <p>Total Jobs Analyzed: {{ jobs|length }}</p>

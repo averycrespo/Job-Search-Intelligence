@@ -72,7 +72,28 @@ def saved_jobs(request):
 
     return render(request, "dashboard/saved_jobs.html", {"jobs": jobs})
 
+def filter_jobs_by_source(jobs, source):
+    if source.startswith("Greenhouse/"):
+        latest_run = (
+            IngestionRun.objects.filter(
+                source=source,
+                status=IngestionRun.Status.SUCCEEDED,
+                finished_at__isnull=False,
+            )
+            .order_by("-finished_at", "-pk")
+            .first()
+        )
 
+        if latest_run is None:
+            return jobs.none(), None
+
+        observed_job_ids = latest_run.observations.values("job_id")
+        return jobs.filter(pk__in=observed_job_ids), latest_run
+
+    if source:
+        jobs = jobs.filter(source=source)
+
+    return jobs, None
 
 def skill_detail(request, skill_id):
     skill = get_object_or_404(Skill, pk=skill_id)
@@ -83,8 +104,7 @@ def skill_detail(request, skill_id):
         jobs = jobs.filter(location=selected_location)
 
     selected_source = request.GET.get("source", "")
-    if selected_source:
-        jobs = jobs.filter(source=selected_source)
+    jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
 
     query = request.GET.get("q", "").strip()
     
@@ -117,7 +137,8 @@ def skill_detail(request, skill_id):
             "jobs": jobs,
             "query": query,
             "related_skills": related_skills,
-            "filter_query": filter_query
+            "filter_query": filter_query,
+            "latest_run": latest_run
         }
     
     )
@@ -162,14 +183,17 @@ def home(request):
         jobs = jobs.filter(location=selected_location)
 
     selected_source = request.GET.get("source", "")
+
     source_options = (
-        Job.objects.exclude(source="")
+        Job.objects.exclude(source="").values_list("source", flat=True)
+        .union(
+            IngestionRun.objects.filter(source__startswith="Greenhouse/")
+            .values_list("source", flat=True)
+        )
         .order_by("source")
-        .values_list("source", flat=True)
-        .distinct()
     )
-    if selected_source:
-        jobs = jobs.filter(source=selected_source)
+
+    jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
     
     import_runs = IngestionRun.objects.order_by("-started_at", "-pk")
     if selected_source:
@@ -190,6 +214,7 @@ def home(request):
         import_statuses.append({
             "source": source,
             "last_attempt": source_runs.first(),
+            "last_success": last_success
         })
 
     filter_params = {}
@@ -283,7 +308,8 @@ def home(request):
             "total_jobs": total_jobs,
             "source_options": source_options,
             "selected_source": selected_source,
-            "import_statuses": import_statuses
+            "import_statuses": import_statuses,
+            "latest_run": latest_run
         }
     )
 
