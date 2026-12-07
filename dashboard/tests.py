@@ -1,5 +1,5 @@
 import json
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -12,6 +12,10 @@ from urllib.parse import urlencode
 
 from django.urls import reverse
 from django.utils import timezone
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject 
 
 
 class ImportJobTests(TestCase):
@@ -173,3 +177,77 @@ class LatestSuccessfulRunTests(TestCase):
             [observation.job_id for observation in history.context["observations"]],
             [older_job.pk, current_job.pk],
         )
+
+def make_resume_pdf():
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+    })
+
+    text = DecodedStreamObject()
+    text.set_data(b"BT /F1 12 Tf 72 720 Td (Built Python APIs with Docker.) Tj ET")
+    page.replace_contents(text)
+
+    with BytesIO() as buffer:
+        writer.write(buffer)
+        return SimpleUploadedFile(
+            "resume.pdf", buffer.getvalue(), content_type="application/pdf"
+        )
+
+class ResumeUploadTests(TestCase):
+    def test_pdf_preview_only_changes_coverage_after_saving_edits(self):
+        source = "Manual pilot"
+        python = Skill.objects.create(name="Python")
+        docker = Skill.objects.create(name="Docker")
+        sql = Skill.objects.create(name="SQL")
+
+        target_job = Job.objects.create(
+            title="Backend Developer",
+            company="Example Company",
+            location="Remote",
+            description="Build Python APIs with Docker.",
+            url="https://example.com/jobs/backend",
+            source=source,
+        )
+        target_job.skills.add(python, docker)
+
+        other_job = Job.objects.create(
+            title="Data Analyst",
+            company="Example Company",
+            location="Remote",
+            description="Write SQL queries.",
+            url="https://example.com/jobs/analyst",
+            source="Manual",
+        )
+        other_job.skills.add(sql)
+
+        query = urlencode({"source": source})
+        dashboard_url = f"{reverse('home')}?{query}"
+
+        baseline = self.client.post(dashboard_url, {"skills": "SQL"}, follow=True)
+        self.assertEqual(baseline.context["market_coverage"]["coverage"], 0)
+
+        preview = self.client.post(dashboard_url, {
+            "action": "detect_resume_skills",
+            "resume_pdf": make_resume_pdf(),
+        })
+
+        self.assertContains(preview, 'value="Docker, Python"')
+        self.assertEqual(preview.context["market_coverage"]["coverage"], 0)
+        self.assertEqual(preview.context["selected_source"], source)
+        self.assertEqual(self.client.session["my_skills"], ["SQL"])
+
+        saved = self.client.post(dashboard_url, {"skills": "Docker"}, follow=True)
+
+        self.assertRedirects(saved, dashboard_url)
+        self.assertEqual(self.client.session["my_skills"], ["Docker"])
+        self.assertEqual(saved.context["market_coverage"]["coverage"], 50)
+        self.assertEqual(saved.context["selected_source"], source)
+        self.assertEqual(list(saved.context["jobs"]), [target_job])
