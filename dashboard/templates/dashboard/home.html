@@ -32,6 +32,16 @@
             </option>
         {% endfor %}
     </select>
+
+    <label for="job-source">Source</label>
+    <select id="job-source" name="source">
+        <option value="">All sources</option>
+        {% for source in source_options %}
+            <option value="{{ source }}"{% if source == selected_source %} selected{% endif %}>
+                {{ source }}
+            </option>
+        {% endfor %}
+    </select>
 </form>
 
 
@@ -54,20 +64,66 @@
 <!-- DATA SECTIONS -->
 <p>Total Jobs Analyzed: {{ jobs|length }}</p>
 
-<p>
-    Coverage:
-    {{ market_coverage.coverage }}%
-</p>
+<h3>Skill market coverage</h3>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.min.js"></script>
 
-<p>
-    Matched Demand:
-    {{ market_coverage.matched_demand }}
-</p>
 
-<p>
-    Total Demand:
-    {{ market_coverage.total_demand }}
-</p>
+{% if market_coverage.total_demand %}
+    <p>
+        <strong>{{ market_coverage.coverage }}%</strong> coverage
+        ({{ market_coverage.matched_demand }} of
+        {{ market_coverage.total_demand }} detected skill mentions)
+    </p>
+
+    <div id="market-coverage-chart" hidden
+        style="position: relative; width: min(100%, 300px);">
+        <canvas id="market-coverage-canvas"
+                role="img"
+                aria-label="Matched and unmatched skill mentions"></canvas>
+    </div>
+
+    {{ market_coverage|json_script:"market-coverage-data" }}
+
+    <script>
+        (() => {
+            if (typeof Chart === "undefined") return;
+
+            const chartBox = document.getElementById("market-coverage-chart");
+            const canvas = document.getElementById("market-coverage-canvas");
+            const coverage = JSON.parse(
+                document.getElementById("market-coverage-data").textContent
+            );
+            const matched = coverage.matched_demand;
+            const unmatched = coverage.total_demand - matched;
+
+            chartBox.hidden = false;
+
+            new Chart(canvas, {
+                type: "doughnut",
+                data: {
+                    labels: ["Matched by my skills", "Unmatched"],
+                    datasets: [{
+                        data: [matched, unmatched],
+                        backgroundColor: ["#2563eb", "#cbd5e1"],
+                    }],
+
+                },
+                options: {
+                radius: "65%",
+                cutout: "72%",
+                plugins: {
+                    legend: { position: "bottom",
+                    labels: {
+                        font: { size: 11 },
+                    },},
+                },
+            },
+            });
+        })();
+    </script>
+{% else %}
+    <p>No skill mentions detected for these filters.</p>
+{% endif %}
 
 
 
@@ -78,6 +134,10 @@
         Recommended next skill:
         <a href="{% url 'skill_detail' recommended_skill.id %}{% if filter_query %}?{{ filter_query }}{% endif %}">
             {{ recommended_skill.name }}
+            <p>
+                Mentioned in {{ recommended_skill.job_count }} of
+                {{ total_jobs }} posting{{ total_jobs|pluralize }}.
+            </p>
         </a>
     </p>
 
@@ -99,14 +159,84 @@
 
 <h3> Top Skills </h3>
 
-{% for skill in skills %}
-    <li>
-        <a href="{% url 'skill_detail' skill.id %}{% if filter_query %}?{{ filter_query }}{% endif %}">
-            {{ skill.name }}
-        </a>
-        ({{ skill.job_count }})
-    </li>
-{% endfor %}
+<h3>Skill demand</h3>
+<p>Share of matching postings that mention each skill.</p>
+
+{% if skills %}
+    <div id="skill-demand-chart" hidden style="position: relative; max-width: 760px;">
+        <canvas id="skill-demand-canvas"
+                role="img"
+                aria-label="Percentage of matching postings mentioning each top skill"></canvas>
+    </div>
+
+    <details id="skill-demand-counts" open>
+        <summary>View all skill counts</summary>
+        <ul>
+            {% for skill in skills %}
+                {% widthratio skill.job_count total_jobs 100 as share %}
+                <li>
+                    <a data-share="{{ share }}"
+                       href="{% url 'skill_detail' skill.pk %}{% if filter_query %}?{{ filter_query }}{% endif %}">
+                        {{ skill.name }}
+                    </a>
+                    <span>{{ skill.job_count }} of {{ total_jobs }} ({{ share }}%)</span>
+                </li>
+            {% endfor %}
+        </ul>
+    </details>
+
+    <script>
+        (() => {
+            if (typeof Chart === "undefined") return;
+
+            const counts = document.getElementById("skill-demand-counts");
+            const chartBox = document.getElementById("skill-demand-chart");
+            const canvas = document.getElementById("skill-demand-canvas");
+            const links = Array.from(counts.querySelectorAll("a[data-share]")).slice(0, 10);
+
+            chartBox.style.height = `${links.length * 30 + 50}px`;
+            chartBox.hidden = false;
+
+            new Chart(canvas, {
+                type: "bar",
+                data: {
+                    labels: links.map(link => link.textContent.trim()),
+                    datasets: [{
+                        data: links.map(link => Number(link.dataset.share)),
+                        backgroundColor: "#2563eb",
+                        borderRadius: 4,
+                    }],
+                },
+                options: {
+                    indexAxis: "y",
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            min: 0,
+                            max: 100,
+                            ticks: { callback: value => `${value}%` },
+                        },
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: item => links[item.dataIndex].nextElementSibling.textContent.trim(),
+                            },
+                        },
+                    },
+                    onClick: (_event, bars) => {
+                        if (bars.length) window.location.assign(links[bars[0].index].href);
+                    },
+                },
+            });
+
+            counts.open = false;
+        })();
+    </script>
+{% else %}
+    <p>No skill mentions found for these filters.</p>
+{% endif %}
 
 <h3> Skills to Learn </h3>
 <ul> 
@@ -120,8 +250,8 @@
     <table>
         <thead>
             <tr>
-                <th scope="col">Skill</th>
-                <th scope="col">Matching postings that mention it</th>
+                <th scope="col">Skill |</th>
+                <th scope="col">Matching postings that mention the skill |</th>
                 <th scope="col">Coverage if learned</th>
             </tr>
         </thead>
@@ -150,12 +280,65 @@
 </ul>
 
 <h3> Top Locations </h3>
-<ul>
-    {% for location, count in top_locations %}
-        <li>{{location}} - {{count}}</li>
-    {% endfor %}
+{% if top_locations %}
+    <div id="top-locations-chart" hidden
+         style="position: relative; max-width: 760px;">
+        <canvas id="top-locations-canvas" role="img"
+                aria-label="Number of matching postings by location"></canvas>
+    </div>
 
-</ul>
+    <details id="top-locations-counts" open>
+        <summary>View all location counts</summary>
+        <ul>
+            {% for location, count in top_locations %}
+                <li>{{ location }} — {{ count }}</li>
+            {% endfor %}
+        </ul>
+    </details>
+
+    {{ top_locations|json_script:"top-locations-data" }}
+
+    <script>
+        (() => {
+            if (typeof Chart === "undefined") return;
+
+            const chartBox = document.getElementById("top-locations-chart");
+            const canvas = document.getElementById("top-locations-canvas");
+            const data = document.getElementById("top-locations-data");
+            const locations = JSON.parse(data.textContent).slice(0, 8);
+
+            chartBox.style.height = `${locations.length * 34 + 50}px`;
+            chartBox.hidden = false;
+
+            new Chart(canvas, {
+                type: "bar",
+                data: {
+                    labels: locations.map(([location]) => location),
+                    datasets: [{
+                        label: "Postings",
+                        data: locations.map(([, count]) => count),
+                        backgroundColor: "#2563eb",
+                        borderRadius: 4,
+                    }],
+                },
+                options: {
+                    indexAxis: "y",
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0 } },
+                    },
+                    plugins: {
+                        legend: { display: false },
+                    },
+                },
+            });
+
+            document.getElementById("top-locations-counts").open = false;
+        })();
+    </script>
+{% else %}
+    <p>No locations found for these filters.</p>
+{% endif %}
 
 
 <h3> All Jobs </h3>
