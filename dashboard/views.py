@@ -8,13 +8,36 @@ from urllib.parse import urlencode
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-# TODO: Skill Detail Page
-#       Jobs By Skill Page
-#       Related Skills
 # TODO:  
-# py manage.py makemigrations dashboard
-# py manage.py migrate 
-# py manage.py test dashboard.tests
+# python manage.py makemigrations dashboard
+# python manage.py migrate 
+# python manage.py test dashboard.tests
+
+# visualizations
+# add a larger dataset
+# add automated ingestion
+# move it to postgresql
+# deploy it publically
+# 
+# create formal ingestion layer 
+# data_sources/
+# ├── json_importer.py
+# ├── csv_importer.py
+# ├── linkedin_importer.py
+# ├── indeed_importer.py
+
+# Skill snapshots 
+# class SkillSnapshot(models.Model): 
+# skill count date_captured 
+#
+# --> for rapid growing skills / skills trending upward / changes in market demand
+#
+# Future goal : upload resume : extract skills : compare to market 
+
+# 1. historical skill tracking
+# 2. resume upload and analysis
+# 3. automated ingestion 
+# 4. Scheduled job runs
 
 
 @require_POST
@@ -57,6 +80,10 @@ def skill_detail(request, skill_id):
     if selected_location:
         jobs = jobs.filter(location=selected_location)
 
+    selected_source = request.GET.get("source", "")
+    if selected_source:
+        jobs = jobs.filter(source=selected_source)
+
     query = request.GET.get("q", "").strip()
     
     if query:
@@ -75,6 +102,9 @@ def skill_detail(request, skill_id):
 
     if selected_location:
         filter_params["location"] = selected_location
+
+    if selected_source:
+        filter_params["source"] = selected_source
 
     filter_query = urlencode(filter_params)
 
@@ -129,12 +159,25 @@ def home(request):
     if selected_location:
         jobs = jobs.filter(location=selected_location)
 
+    selected_source = request.GET.get("source", "")
+    source_options = (
+        Job.objects.exclude(source="")
+        .order_by("source")
+        .values_list("source", flat=True)
+        .distinct()
+    )
+    if selected_source:
+        jobs = jobs.filter(source=selected_source)
+    
+
     filter_params = {}
     if query:
         filter_params["q"] = query
 
     if selected_location:
         filter_params["location"] = selected_location
+    if selected_source:
+        filter_params["source"] = selected_source
 
     filter_query = urlencode(filter_params)
 
@@ -215,6 +258,8 @@ def home(request):
             "filter_query": filter_query,
             "saved_job_ids": request.session.get("saved_job_ids", []),
             "ranked_missing_skills": ranked_missing_skills,
-            "total_jobs": total_jobs
+            "total_jobs": total_jobs,
+            "source_options": source_options,
+            "selected_source": selected_source
         }
     )

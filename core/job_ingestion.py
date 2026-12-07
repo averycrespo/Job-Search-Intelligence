@@ -3,6 +3,7 @@ from dashboard.models import Job
 
 def import_job_rows(rows):
     skip_messages = []
+    job_ids = set()
 
     added = 0
     updated = 0
@@ -42,6 +43,8 @@ def import_job_rows(rows):
             defaults=incoming
         )
 
+        job_ids.add(job.pk)
+
         if created:
             added += 1
             continue
@@ -68,5 +71,6 @@ def import_job_rows(rows):
         "updated": updated,
         "unchanged": unchanged,
         "skipped": skipped,
-        "skip_messages": skip_messages
+        "skip_messages": skip_messages,
+        "job_ids": sorted(job_ids)
     }
