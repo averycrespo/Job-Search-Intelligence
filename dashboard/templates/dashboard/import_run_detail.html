@@ -1,0 +1,20 @@
+<a href="{% url 'import_history' %}">Back to import history</a>
+<h1>Import run {{ run.pk }}</h1>
+
+<p>{{ run.source }} · {{ run.get_status_display }}</p>
+<p>Started {{ run.started_at|date:"M j, Y, g:i A T" }}</p>
+
+<h2>Postings observed ({{ observations|length }})</h2>
+<ul>
+    {% for observation in observations %}
+        <li>
+            <strong>{{ observation.job.title }}</strong>
+            — {{ observation.job.company }}
+            <br>
+            Skills saved during this run:
+            {{ observation.skill_names|join:", "|default:"No skills detected" }}
+        </li>
+    {% empty %}
+        <li>No posting observations are saved for this run.</li>
+    {% endfor %}
+</ul>

@@ -1,0 +1,27 @@
+<a href="{% url 'home' %}">Back to dashboard</a>
+<h1>Import history</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th scope="col">Run</th>
+            <th scope="col">Source</th>
+            <th scope="col">Started</th>
+            <th scope="col">Status</th>
+            <th scope="col">Postings observed</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for run in runs %}
+            <tr>
+                <td><a href="{% url 'import_run_detail' run.pk %}">Run {{ run.pk }}</a></td>
+                <td>{{ run.source }}</td>
+                <td>{{ run.started_at|date:"M j, Y, g:i A T" }}</td>
+                <td>{{ run.get_status_display }}</td>
+                <td>{{ run.posting_count }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5">No import runs recorded yet.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>

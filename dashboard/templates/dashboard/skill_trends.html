@@ -1,0 +1,43 @@
+<a href="{% url 'home' %}">Back to dashboard</a>
+<h1>Skill trends</h1>
+
+{% if sources %}
+    <form method="get">
+        <label for="trend-source">Source</label>
+        <select id="trend-source" name="source">
+            {% for source in sources %}
+                <option value="{{ source }}"{% if source == selected_source %} selected{% endif %}>
+                    {{ source }}
+                </option>
+            {% endfor %}
+        </select>
+        <button type="submit">Compare weeks</button>
+    </form>
+{% endif %}
+
+{% if message %}
+    <p>{{ message }}</p>
+{% elif rows %}
+    <table>
+        <thead>
+            <tr>
+                <th scope="col">Skill</th>
+                <th scope="col">Week of {{ older_week|date:"M j, Y" }}</th>
+                <th scope="col">Week of {{ newer_week|date:"M j, Y" }}</th>
+                <th scope="col">Change (percentage points)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+                <tr>
+                    <th scope="row">{{ row.skill }}</th>
+                    <td>{{ row.old_count }} of {{ old_total }} ({{ row.old_share|floatformat:1 }}%)</td>
+                    <td>{{ row.new_count }} of {{ new_total }} ({{ row.new_share|floatformat:1 }}%)</td>
+                    <td>{% if row.change > 0 %}+{% endif %}{{ row.change|floatformat:1 }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <p>No skills were detected in either run.</p>
+{% endif %}
