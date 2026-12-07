@@ -53,8 +53,7 @@ SKILLS = [
     "PHP",
     "UI",
     "UX",
-    "ML",
-    ""
+    "ML"
 ]
 
 from collections import Counter

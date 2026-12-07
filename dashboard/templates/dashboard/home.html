@@ -39,6 +39,9 @@
     <label for="job-source">Source</label>
     <select id="job-source" name="source">
         <option value="">All sources</option>
+        <option value="{{ current_greenhouse_source }}"{% if selected_source == current_greenhouse_source %} selected{% endif %}>
+            Current Greenhouse postings
+        </option>
         {% for source in source_options %}
             <option value="{{ source }}"{% if source == selected_source %} selected{% endif %}>
                 {{ source }}
@@ -48,6 +51,39 @@
 </form>
 
 
+<form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="detect_resume_skills">
+
+    <label for="resume-text">Paste résumé text</label>
+    <textarea id="resume-text" name="resume_text"
+              rows="6" cols="50" required></textarea>
+
+    <button type="submit">Detect skills</button>
+</form>
+
+
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="detect_resume_skills">
+
+    <label for="resume-pdf">Upload resume (PDF)</label>
+    <input id="resume-pdf" name="resume_pdf" type="file"
+           accept=".pdf,application/pdf" required>
+    
+    <button type="submit">Detect skills from PDF</button>
+</form>
+
+{% if resume_error %}
+    <p role="alert">{{ resume_error }}</p>
+{% elif resume_suggestions %}
+    <p role="status">
+        Review the suggestions below. Click Save skills to use this list for coverage.
+    </p>
+{% elif resume_suggestions is not None %}
+    <p role="status">No known skills were found in the pasted text.</p>
+{% endif %}
+
 
 <!-- Form for updating user's SKILLS -->
 <form method="post">
@@ -56,7 +92,7 @@
     <input
         id="my-skills"
         name="skills"
-        value="{{ skills_text }}"
+        value="{% if resume_suggestions %}{{ resume_suggestions|join:', ' }}{% else %}{{ skills_text }}{% endif %}"
         placeholder="Python, SQL, Git"
     >
     <button type="submit">Save skills</button>
