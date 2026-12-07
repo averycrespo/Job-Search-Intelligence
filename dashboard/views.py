@@ -9,6 +9,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 from collections import Counter
 from datetime import timedelta
+from .models import Job, Skill, IngestionRun, PostingObservation
+from django.db.models import Count, OuterRef, Subquery
+from core.skill_pipeline import extract_skills
+from core.resume_parser import extract_pdf_resume_text
 
 # TODO:  
 # python manage.py makemigrations dashboard
@@ -72,7 +76,28 @@ def saved_jobs(request):
 
     return render(request, "dashboard/saved_jobs.html", {"jobs": jobs})
 
+CURRENT_GREENHOUSE_SOURCE = "current-greenhouse"
 def filter_jobs_by_source(jobs, source):
+    if source == CURRENT_GREENHOUSE_SOURCE:
+        successful_runs = IngestionRun.objects.filter(
+            source__startswith="Greenhouse/",
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at__isnull=False,
+        )
+
+        latest_id_for_board = (
+            successful_runs.filter(source=OuterRef("source"))
+            .order_by("-finished_at", "-pk")
+            .values("pk")[:1]
+        )
+        latest_runs = successful_runs.filter(pk=Subquery(latest_id_for_board))
+
+        current_job_ids = PostingObservation.objects.filter(
+            run_id__in=latest_runs.values("pk")
+        ).values("job_id")
+
+        return jobs.filter(pk__in=current_job_ids), None
+
     if source.startswith("Greenhouse/"):
         latest_run = (
             IngestionRun.objects.filter(
@@ -149,14 +174,31 @@ def home(request):
 
     jobs = Job.objects.all()
 
-    
-    # ---------  User Skill Form Submission --------- 
+    resume_suggestions = None
+    resume_error = ""
+
+    # ---------  User Skill Form  --------- 
     if request.method == "POST":
-        raw_skills = request.POST.get("skills", "")
-        request.session["my_skills"] = [
-            skill.strip() for skill in raw_skills.split(",") if skill.strip()
-        ]
-        return redirect(request.get_full_path())
+        if request.POST.get("action") == "detect_resume_skills":
+            upload = request.FILES.get("resume_pdf")
+
+            try:
+                if upload is not None:
+                    resume_text = extract_pdf_resume_text(upload)
+                else:
+                    resume_text = request.POST.get("resume_text", "")
+
+                resume_suggestions = sorted(
+                    set(extract_skills(resume_text)), key=str.casefold
+                )
+            except ValueError as error:
+                resume_error = str(error)
+        else:
+            raw_skills = request.POST.get("skills", "")
+            request.session["my_skills"] = [
+                skill.strip() for skill in raw_skills.split(",") if skill.strip()
+            ]
+            return redirect(request.get_full_path())
 
     # Defaulted to MY own saved skills if user has not submitted any skills 
     saved_skills = request.session.get("my_skills", sorted(USER_SKILLS))
@@ -196,9 +238,13 @@ def home(request):
     jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
     
     import_runs = IngestionRun.objects.order_by("-started_at", "-pk")
-    if selected_source:
+    if selected_source == CURRENT_GREENHOUSE_SOURCE:
+        import_runs = import_runs.filter(source__startswith="Greenhouse/")
+    elif selected_source:
         import_runs = import_runs.filter(source=selected_source)
+    
     import_sources = (import_runs.order_by("source").values_list("source", flat=True).distinct())
+    
     import_statuses = []
     for source in import_sources:
         source_runs = import_runs.filter(source=source)
@@ -309,7 +355,10 @@ def home(request):
             "source_options": source_options,
             "selected_source": selected_source,
             "import_statuses": import_statuses,
-            "latest_run": latest_run
+            "latest_run": latest_run,
+            "current_greenhouse_source": CURRENT_GREENHOUSE_SOURCE,
+            "resume_error": resume_error,
+            "resume_suggestions": resume_suggestions
         }
     )
 
