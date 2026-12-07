@@ -1,12 +1,14 @@
 from django.shortcuts import redirect, render, get_object_or_404
 from django.http import HttpResponse
-from .models import Job, Skill
+from .models import Job, Skill, IngestionRun
 from django.db.models import Count
 from core.skill_extractor import extract_skill_counts, get_top_companies, get_top_locations
 from core.skill_gap import find_skill_gaps, calculate_skill_coverage, calculate_market_coverage_score, find_highest_impact_skill, USER_SKILLS
 from urllib.parse import urlencode
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from collections import Counter
+from datetime import timedelta
 
 # TODO:  
 # python manage.py makemigrations dashboard
@@ -38,7 +40,7 @@ from django.views.decorators.http import require_POST
 # 2. resume upload and analysis
 # 3. automated ingestion 
 # 4. Scheduled job runs
-
+# python  manage.py import_greenhouse CoVar --company "CoVar"
 
 @require_POST
 def update_saved_job(request, job_id):
@@ -169,6 +171,26 @@ def home(request):
     if selected_source:
         jobs = jobs.filter(source=selected_source)
     
+    import_runs = IngestionRun.objects.order_by("-started_at", "-pk")
+    if selected_source:
+        import_runs = import_runs.filter(source=selected_source)
+    import_sources = (import_runs.order_by("source").values_list("source", flat=True).distinct())
+    import_statuses = []
+    for source in import_sources:
+        source_runs = import_runs.filter(source=source)
+        last_success = (
+            source_runs.filter(
+                status=IngestionRun.Status.SUCCEEDED,
+                finished_at__isnull=False,
+            )
+            .annotate(posting_count=Count("observations"))
+            .order_by("-finished_at", "-pk")
+            .first()
+        )
+        import_statuses.append({
+            "source": source,
+            "last_attempt": source_runs.first(),
+        })
 
     filter_params = {}
     if query:
@@ -260,6 +282,86 @@ def home(request):
             "ranked_missing_skills": ranked_missing_skills,
             "total_jobs": total_jobs,
             "source_options": source_options,
-            "selected_source": selected_source
+            "selected_source": selected_source,
+            "import_statuses": import_statuses
         }
     )
+
+def latest_week_observations(runs, week):
+    run = runs.filter(
+        finished_at__gte=week,
+        finished_at__lt=week + timedelta(days=7),
+    ).order_by("-finished_at", "-pk").first()
+
+    if run is None:
+        return []
+
+    return list(run.observations.values_list("skill_names", flat=True))
+
+def skill_trends(request):
+    runs = IngestionRun.objects.filter(status=IngestionRun.Status.SUCCEEDED, finished_at__isnull=False,)
+    sources = list(runs.order_by("source").values_list("source", flat=True).distinct())
+    source = request.GET.get("source")
+    if source not in sources:
+        source = sources[0] if sources else ""
+
+    runs = runs.filter(source=source)
+    weeks = list(runs.datetimes("finished_at", "week", order="DESC")[:2])
+    context = {"sources": sources, "selected_source": source}
+
+    if len(weeks) < 2:
+        context["message"] = "This source needs successful runs in two different weeks."
+        return render(request, "dashboard/skill_trends.html", context)
+
+    newer_week, older_week = weeks
+    older = latest_week_observations(runs, older_week)
+    newer = latest_week_observations(runs, newer_week)
+
+    if not older or not newer:
+        context["message"] = "One of the selected runs has no saved posting observations."
+        return render(request, "dashboard/skill_trends.html", context)
+
+    old_counts = Counter(skill for names in older for skill in set(names))
+    new_counts = Counter(skill for names in newer for skill in set(names))
+    rows = []
+
+    for skill in old_counts.keys() | new_counts.keys():
+        old_share = 100 * old_counts[skill] / len(older)
+        new_share = 100 * new_counts[skill] / len(newer)
+
+        rows.append({
+            "skill": skill,
+            "old_count": old_counts[skill],
+            "new_count": new_counts[skill],
+            "old_share": old_share,
+            "new_share": new_share,
+            "change": round(new_share - old_share, 1) or 0,
+        })
+
+    rows.sort(key=lambda row: (-row["change"], row["skill"]))
+    context.update({
+        "older_week": older_week,
+        "newer_week": newer_week,
+        "old_total": len(older),
+        "new_total": len(newer),
+        "rows": rows,
+    })
+    return render(request, "dashboard/skill_trends.html", context)
+
+def import_history(request):
+    runs = IngestionRun.objects.annotate(
+        posting_count=Count("observations")
+    ).order_by("-started_at", "-pk")
+
+    return render(request, "dashboard/import_history.html", {"runs": runs})
+
+def import_run_detail(request, run_id):
+    run = get_object_or_404(IngestionRun, pk=run_id)
+    observations = run.observations.select_related("job").order_by(
+        "job__title", "job_id"
+    )
+
+    return render(request, "dashboard/import_run_detail.html", {
+        "run": run,
+        "observations": observations,
+    })

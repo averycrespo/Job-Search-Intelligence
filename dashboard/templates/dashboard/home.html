@@ -8,6 +8,9 @@
 
 
 <a href="{% url 'saved_jobs' %}">Saved jobs</a> 
+<a href="{% url 'skill_trends' %}">Skill trends</a>
+<a href="{% url 'import_history' %}">Import history</a>
+
 
 
 <form method="get">
@@ -63,6 +66,29 @@
 
 <!-- DATA SECTIONS -->
 <p>Total Jobs Analyzed: {{ jobs|length }}</p>
+<h3>Last import</h3>
+<ul>
+    {% for item in import_statuses %}
+        <li>
+            <strong>{{ item.source }}</strong>
+            {% if item.last_success %}
+                — Last successful import:
+                <time datetime="{{ item.last_success.finished_at|date:'c' }}">
+                    {{ item.last_success.finished_at|date:"M j, Y, g:i A T" }}
+                </time>
+                ({{ item.last_success.posting_count }}
+                posting{{ item.last_success.posting_count|pluralize }} observed)
+            {% else %}
+                — No successful import yet.
+            {% endif %}
+            <br>
+            Latest attempt: {{ item.last_attempt.get_status_display }}
+        </li>
+    {% empty %}
+        <li>No automated imports recorded for this source.</li>
+    {% endfor %}
+</ul>
+
 
 <h3>Skill market coverage</h3>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.min.js"></script>

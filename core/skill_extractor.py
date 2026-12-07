@@ -26,6 +26,13 @@ SKILLS = [
     "TypeScript", 
     ".NET", 
     "PostgreSQL",
+    "SQLite", 
+    "MySQL", 
+    "NumPY",
+    "pandas",
+    "Spark", 
+    "PySpark",
+    "PyTorch",
     "API", 
     "DynamoDB", 
     "ECS", 
@@ -45,7 +52,9 @@ SKILLS = [
     "SOAP", 
     "PHP",
     "UI",
-    "UX"
+    "UX",
+    "ML",
+    ""
 ]
 
 from collections import Counter
