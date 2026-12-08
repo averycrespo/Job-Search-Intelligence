@@ -330,6 +330,29 @@ def home(request):
             "projected_coverage": skill_projected_coverage,
         })
         
+    recommendation = None
+    if recommended_skill is not None:
+        skill_url = reverse("skill_detail", args=[recommended_skill.pk])
+        if filter_query:
+            skill_url = f"{skill_url}?{filter_query}"
+
+        recommendation = {
+            "name": recommended_skill.name,
+            "jobCount": recommended_skill.job_count,
+            "url": skill_url,
+            "projectedCoverage": projected_coverage,
+        }
+
+    insights_data = {
+        "source": (
+            "Current Greenhouse postings"
+            if selected_source == CURRENT_GREENHOUSE_SOURCE
+            else selected_source or "All sources"
+        ),
+        "totalJobs": total_jobs,
+        "coverage": market_coverage["coverage"],
+        "recommendation": recommendation,
+    }
 
     return render(request,"dashboard/home.html",
         {
@@ -358,7 +381,8 @@ def home(request):
             "latest_run": latest_run,
             "current_greenhouse_source": CURRENT_GREENHOUSE_SOURCE,
             "resume_error": resume_error,
-            "resume_suggestions": resume_suggestions
+            "resume_suggestions": resume_suggestions,
+            "insights_data": insights_data
         }
     )
 

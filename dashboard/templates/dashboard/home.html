@@ -1,10 +1,6 @@
-
-
-
+{% load static %}
 
 <h1>Job Search Intelligence</h1>
-
-
 
 
 <a href="{% url 'saved_jobs' %}">Saved jobs</a> 
@@ -55,7 +51,7 @@
     {% csrf_token %}
     <input type="hidden" name="action" value="detect_resume_skills">
 
-    <label for="resume-text">Paste résumé text</label>
+    <label for="resume-text">Paste resume text</label>
     <textarea id="resume-text" name="resume_text"
               rows="6" cols="50" required></textarea>
 
@@ -197,22 +193,9 @@
 
 
 <!-- Recommended Skill + New Coverage Score if Learned -->
-{% if recommended_skill %}
-    <p>
-        Recommended next skill:
-        <a href="{% url 'skill_detail' recommended_skill.id %}{% if filter_query %}?{{ filter_query }}{% endif %}">
-            {{ recommended_skill.name }}
-            <p>
-                Mentioned in {{ recommended_skill.job_count }} of
-                {{ total_jobs }} posting{{ total_jobs|pluralize }}.
-            </p>
-        </a>
-    </p>
-
-    <p>Projected coverage after learning this skill: {{ projected_coverage }}%</p>
-{% else %}
-    <p>No skill recommendation yet.</p>
-{% endif %}
+<div id="dashboard-insights"></div>
+{{ insights_data|json_script:"dashboard-insights-data" }}
+<script type="module" src="{% static 'dashboard/insights/dashboard-insights.js' %}"></script>
 
 <p> Matched Skills: </p>
 <ul>

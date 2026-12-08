@@ -7,3 +7,7 @@ __pycache__/
 !.env.example
 db.sqlite3
 db.sqlite3-*
+description_to_json.py
+description-json.txt
+description.txt
+/dashboard/static/dashboard/insights/
