@@ -2,9 +2,19 @@
 
 <h1>Job Search Intelligence</h1>
 
+<!-- Classic Navigation -->
+<nav aria-label="Dashboard sections">
+    {% if learning_plan %}
+        <a href="#learning-plan">Two-skill learning plan</a>
+    {% endif %}
+    {% if job_fit_rows %}
+        <a href="#job-fit">Jobs to review first</a>
+    {% endif %}
+    <a href="{% url 'skill_trends' %}">Skill trends</a>
+</nav>
+
 
 <a href="{% url 'saved_jobs' %}">Saved jobs</a> 
-<a href="{% url 'skill_trends' %}">Skill trends</a>
 <a href="{% url 'import_history' %}">Import history</a>
 
 
@@ -93,6 +103,54 @@
     >
     <button type="submit">Save skills</button>
 </form>
+
+{% if learning_plan %}
+    <section id="learning-plan">
+        <h3>Two-skill learning plan</h3>
+        <p>
+            <strong>{{ learning_plan.skills|join:" + " }}</strong>
+            — {{ learning_plan.posting_count }} of
+            {{ learning_plan.total_postings }} matching postings
+            mention at least one skill in this pair.
+        </p>
+        <p>
+            Two most common missing skills:
+            {{ learning_plan.most_common.skills|join:" + " }}
+            — {{ learning_plan.most_common.posting_count }} of
+            {{ learning_plan.total_postings }} matching postings.
+        </p>
+    </section>
+{% endif %}
+
+{% if job_fit_rows %}
+    <section id="job-fit">
+        <h3>Jobs to review first</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Posting</th>
+                    <th scope="col">Detected skills matched</th>
+                    <th scope="col">Missing skills</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in job_fit_rows %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{{ row.job.url }}">{{ row.job.title }}</a>
+                        </th>
+                        {% if row.detected_count %}
+                            <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
+                            <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
+                        {% else %}
+                            <td colspan="2">No skills detected</td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+{% endif %}
 
 {% if latest_run %}
     <p>
@@ -335,54 +393,6 @@
     </table>
 {% endif %}
 
-
-{% if learning_plan %}
-    <section>
-        <h3>Two-skill learning plan</h3>
-        <p>
-            <strong>{{ learning_plan.skills|join:" + " }}</strong>
-            — {{ learning_plan.posting_count }} of
-            {{ learning_plan.total_postings }} matching postings
-            mention at least one skill in this pair.
-        </p>
-        <p>
-            Two most common missing skills:
-            {{ learning_plan.most_common.skills|join:" + " }}
-            — {{ learning_plan.most_common.posting_count }} of
-            {{ learning_plan.total_postings }} matching postings.
-        </p>
-    </section>
-{% endif %}
-
-{% if job_fit_rows %}
-    <section>
-        <h3>Jobs to review first</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th scope="col">Posting</th>
-                    <th scope="col">Detected skills matched</th>
-                    <th scope="col">Missing skills</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in job_fit_rows %}
-                    <tr>
-                        <th scope="row">
-                            <a href="{{ row.job.url }}">{{ row.job.title }}</a>
-                        </th>
-                        {% if row.detected_count %}
-                            <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
-                            <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
-                        {% else %}
-                            <td colspan="2">No skills detected</td>
-                        {% endif %}
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </section>
-{% endif %}
 
 <h3> Top Companies </h3>
 <ul>

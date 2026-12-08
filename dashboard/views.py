@@ -397,9 +397,9 @@ def latest_week_observations(runs, week):
     ).order_by("-finished_at", "-pk").first()
 
     if run is None:
-        return {}
+        return None, {}
 
-    return dict(run.observations.values_list("job_id", "skill_names"))
+    return  run, dict(run.observations.values_list("job_id", "skill_names"))
 # -----------------------------------------------------------------------
 
 def skill_trends(request):
@@ -418,8 +418,8 @@ def skill_trends(request):
         return render(request, "dashboard/skill_trends.html", context)
 
     newer_week, older_week = weeks
-    older = latest_week_observations(runs, older_week)
-    newer = latest_week_observations(runs, newer_week)
+    older_run, older = latest_week_observations(runs, older_week)
+    newer_run, newer = latest_week_observations(runs, newer_week)
 
     if not older or not newer:
         context["message"] = "One of the selected runs has no saved posting observations."
@@ -457,22 +457,34 @@ def skill_trends(request):
     if selected_skill:
         comparison = compare_skill_snapshots(older, newer, selected_skill)
         groups = (
-            ("New postings mentioning the skill", "new_postings_with_skill"),
-            ("Removed postings mentioning the skill", "removed_postings_with_skill"),
-            ("Continuing postings that gained the skill", "continuing_postings_gained_skill"),
-            ("Continuing postings that lost the skill", "continuing_postings_lost_skill"),
+            ("New postings mentioning the skill", "new_postings_with_skill", newer_run.pk),
+            ("Removed postings mentioning the skill", "removed_postings_with_skill", older_run.pk),
+            ("Continuing postings that gained the skill", "continuing_postings_gained_skill", newer_run.pk),
+            ("Continuing postings that lost the skill", "continuing_postings_lost_skill", older_run.pk),
         )
 
-        job_ids = {job_id for _, key in groups for job_id in comparison[key]}
-        jobs_by_id = Job.objects.only("title", "url").in_bulk(job_ids)
+        job_ids = { job_id for _, key, _ in groups for job_id in comparison[ key ] }
+        
+        observations = PostingObservation.objects.filter(
+            run_id__in=( older_run.pk, newer_run.pk ),
+            job_id__in=job_ids,
+        ).select_related("job")
 
-        context["selected_skill"] = selected_skill
-        context["comparison_groups"] = [
+        observations_by_key = {
+            (observation.run_id, observation.job_id): observation
+            for observation in observations
+        }
+
+        context[ "selected_skill" ] = selected_skill
+        context[ "comparison_groups" ] = [
             {
                 "label": label,
-                "jobs": [jobs_by_id[job_id] for job_id in comparison[key]],
+                "observations": [
+                    observations_by_key[ (run_id, job_id) ]
+                    for job_id in comparison[ key ]
+                ],
             }
-            for label, key in groups
+            for label, key, run_id in groups
         ]
 
     context.update({
