@@ -44,6 +44,8 @@ class Command(BaseCommand):
                         run=run,
                         job=job,
                         skill_names=sorted(skill.name for skill in job.skills.all()),
+                        title_at_import=job.title,
+                        location_at_import=job.location
                     )
                     for job in observed_jobs
                 ])

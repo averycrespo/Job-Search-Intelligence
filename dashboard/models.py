@@ -55,6 +55,9 @@ class PostingObservation(models.Model):
 
     skill_names = models.JSONField(default=list, blank=True)
 
+    title_at_import = models.CharField(max_length=255, blank=True, default="")
+    location_at_import = models.CharField(max_length=255, blank=True, default="")
+
     class Meta:
         constraints = [
             models.UniqueConstraint(

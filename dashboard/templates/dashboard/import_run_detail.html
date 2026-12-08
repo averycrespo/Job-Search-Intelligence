@@ -16,8 +16,15 @@
 <ul>
     {% for observation in observations %}
         <li>
-            <strong>{{ observation.job.title }}</strong>
-            — {{ observation.job.company }}
+            <strong>{{ observation.title_at_import|default:observation.job.title }}</strong>
+            · {{ observation.location_at_import|default:observation.job.location }}
+
+            {% if not observation.title_at_import or not observation.location_at_import %}
+                <small>Current job details shown where snapshot values are unavailable.</small>
+            {% endif %}
+
+            <br>
+            Company: {{ observation.job.company }}
             <br>
             Skills saved during this run:
             {{ observation.skill_names|join:", "|default:"No skills detected" }}

@@ -480,7 +480,7 @@ class SkillTrendsTests(TestCase):
             ("Continuing postings that lost the skill", (4,)),
         ]
         actual_groups = [
-            (group["label"], [job.pk for job in group["jobs"]])
+            (group["label"], [observation.job_id for observation in group["observations"]])
             for group in detail.context["comparison_groups"]
         ]
         self.assertEqual(

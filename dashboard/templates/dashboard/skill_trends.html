@@ -74,8 +74,17 @@
     {% for group in comparison_groups %}
         <h3>{{ group.label }}</h3>
         <ul>
-            {% for job in group.jobs %}
-                <li><a href="{{ job.url }}">{{ job.title }}</a></li>
+            {% for observation in group.observations %}
+                <li>
+                    <a href="{{ observation.job.url }}">
+                        {{ observation.title_at_import|default:observation.job.title }}
+                    </a>
+                    · {{ observation.location_at_import|default:observation.job.location }}
+
+                    {% if not observation.title_at_import or not observation.location_at_import %}
+                        <small>Current job details shown where snapshot values are unavailable.</small>
+                    {% endif %}
+                </li>
             {% empty %}
                 <li>None</li>
             {% endfor %}
