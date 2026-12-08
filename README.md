@@ -23,33 +23,43 @@ MassApply is a job-market intelligence dashboard that turns job postings into a 
 
 ## Getting started
 
-Run these commands from the repository root in **Git Bash on Windows**.
+
+Run these commands from the repository root in **Git Bash on Windows**. You'll need Python 3.13.
+
+### 1. Create a virtual environment
 
 ```bash
 py -3.13 -m venv .venv
 source .venv/Scripts/activate
-python -m pip install "Django==6.1.3"
+python -m pip install "Django==6.1.3" pypdf python-dotenv
 ```
 
-On a fresh checkout, `jobintel/settings.py` is ignored by Git. If the file is missing, generate local settings from Django's project template:
+### 2. Configure your local environment
+
+On a fresh checkout, copy the example file:
 
 ```bash
-settings_dir=$(mktemp -d)
-python -m django startproject jobintel "$settings_dir"
-cp "$settings_dir/jobintel/settings.py" jobintel/settings.py
+test -f .env || cp .env.example .env
 ```
 
-In the new `jobintel/settings.py`, add `"dashboard",` to `INSTALLED_APPS`. Ensure the migration package has `dashboard/migrations/__init__.py`, then initialize the database and start the app:
+Generate a Django secret key locally:
 
 ```bash
-test -f dashboard/migrations/__init__.py || touch dashboard/migrations/__init__.py
+python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
+```
+
+Open `.env` and paste the generated value after `DJANGO_SECRET_KEY=`. Keep the local development defaults for `DJANGO_DEBUG` and `DJANGO_ALLOWED_HOSTS`. `.env` is ignored by Git and should stay local.
+
+### 3. Initialize the database and run the app
+
+```bash
 python manage.py migrate
 python manage.py import_jobs data/jobs.json
 python manage.py import_jobs data/sample_jobs.json
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/>. In **Source**, select **Manual pilot** and click **Search** to explore the pilot batch independently. Enter your skills in **My skills**, save them, and click a recommended skill to see where it was mentioned.
+Open <http://127.0.0.1:8000/>. Select **Manual pilot** in the **Source** dropdown to explore the pilot data. Upload a PDF résumé or enter your skills manually, then open a recommended skill to see the postings that mention it.
 
 ## Importing your own postings
 
