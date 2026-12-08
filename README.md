@@ -56,6 +56,10 @@ Open `.env` and paste the generated value after `DJANGO_SECRET_KEY=`. Keep the l
 python manage.py migrate
 python manage.py import_jobs data/jobs.json
 python manage.py import_jobs data/sample_jobs.json
+cd frontend
+npm ci
+npm run build
+cd ..
 python manage.py runserver
 ```
 
