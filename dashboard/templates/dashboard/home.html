@@ -193,7 +193,20 @@
 
 
 <!-- Recommended Skill + New Coverage Score if Learned -->
-<div id="dashboard-insights"></div>
+<div id="dashboard-insights">
+    <h2>Dashboard insights</h2>
+    <p>Skill market coverage: {{ market_coverage.coverage }}%</p>
+
+    {% if recommended_skill %}
+        <h3>Recommended next skill</h3>
+        <a href="{% url 'skill_detail' recommended_skill.pk %}{% if filter_query %}?{{ filter_query }}{% endif %}">
+            {{ recommended_skill.name }}
+        </a>
+        <p>Projected coverage if learned: {{ projected_coverage }}%</p>
+    {% else %}
+        <p>No skill recommendation for these results.</p>
+    {% endif %}
+</div>
 {{ insights_data|json_script:"dashboard-insights-data" }}
 <script type="module" src="{% static 'dashboard/insights/dashboard-insights.js' %}"></script>
 
@@ -320,6 +333,55 @@
             {% endfor %}
         </tbody>
     </table>
+{% endif %}
+
+
+{% if learning_plan %}
+    <section>
+        <h3>Two-skill learning plan</h3>
+        <p>
+            <strong>{{ learning_plan.skills|join:" + " }}</strong>
+            — {{ learning_plan.posting_count }} of
+            {{ learning_plan.total_postings }} matching postings
+            mention at least one skill in this pair.
+        </p>
+        <p>
+            Two most common missing skills:
+            {{ learning_plan.most_common.skills|join:" + " }}
+            — {{ learning_plan.most_common.posting_count }} of
+            {{ learning_plan.total_postings }} matching postings.
+        </p>
+    </section>
+{% endif %}
+
+{% if job_fit_rows %}
+    <section>
+        <h3>Jobs to review first</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Posting</th>
+                    <th scope="col">Detected skills matched</th>
+                    <th scope="col">Missing skills</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in job_fit_rows %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{{ row.job.url }}">{{ row.job.title }}</a>
+                        </th>
+                        {% if row.detected_count %}
+                            <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
+                            <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
+                        {% else %}
+                            <td colspan="2">No skills detected</td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
 {% endif %}
 
 <h3> Top Companies </h3>

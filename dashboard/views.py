@@ -13,6 +13,10 @@ from .models import Job, Skill, IngestionRun, PostingObservation
 from django.db.models import Count, OuterRef, Subquery
 from core.skill_pipeline import extract_skills
 from core.resume_parser import extract_pdf_resume_text
+from core.skill_learning_plan import find_best_skill_pair 
+from core.job_skill_fit import rank_jobs_by_skill_fit
+from core.skill_snapshot_diff import compare_skill_snapshots
+
 
 # TODO:  
 # python manage.py makemigrations dashboard
@@ -20,29 +24,11 @@ from core.resume_parser import extract_pdf_resume_text
 # python manage.py test dashboard.tests
 
 # visualizations
-# add a larger dataset
-# add automated ingestion
 # move it to postgresql
 # deploy it publically
 # 
 # create formal ingestion layer 
-# data_sources/
-# ├── json_importer.py
-# ├── csv_importer.py
-# ├── linkedin_importer.py
-# ├── indeed_importer.py
 
-# Skill snapshots 
-# class SkillSnapshot(models.Model): 
-# skill count date_captured 
-#
-# --> for rapid growing skills / skills trending upward / changes in market demand
-#
-# Future goal : upload resume : extract skills : compare to market 
-
-# 1. historical skill tracking
-# 2. resume upload and analysis
-# 3. automated ingestion 
 # 4. Scheduled job runs
 # python  manage.py import_greenhouse CoVar --company "CoVar"
 
@@ -130,6 +116,8 @@ def skill_detail(request, skill_id):
 
     selected_source = request.GET.get("source", "")
     jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
+
+    
 
     query = request.GET.get("q", "").strip()
     
@@ -236,6 +224,19 @@ def home(request):
     )
 
     jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
+
+    jobs = jobs.prefetch_related("skills")
+    posting_skills = {
+        job.pk: [skill.name for skill in job.skills.all()]
+        for job in jobs
+    }
+    learning_plan = find_best_skill_pair(posting_skills, user_skills)
+
+    job_fit_rows = rank_jobs_by_skill_fit(posting_skills, user_skills)
+    jobs_by_id = {job.pk: job for job in jobs}
+
+    for row in job_fit_rows:
+        row["job"] = jobs_by_id[row["job_id"]]
     
     import_runs = IngestionRun.objects.order_by("-started_at", "-pk")
     if selected_source == CURRENT_GREENHOUSE_SOURCE:
@@ -382,10 +383,13 @@ def home(request):
             "current_greenhouse_source": CURRENT_GREENHOUSE_SOURCE,
             "resume_error": resume_error,
             "resume_suggestions": resume_suggestions,
-            "insights_data": insights_data
+            "insights_data": insights_data,
+            "learning_plan": learning_plan,
+            "job_fit_rows": job_fit_rows
         }
     )
 
+# -----------------------------------------------------------------------
 def latest_week_observations(runs, week):
     run = runs.filter(
         finished_at__gte=week,
@@ -393,9 +397,10 @@ def latest_week_observations(runs, week):
     ).order_by("-finished_at", "-pk").first()
 
     if run is None:
-        return []
+        return {}
 
-    return list(run.observations.values_list("skill_names", flat=True))
+    return dict(run.observations.values_list("job_id", "skill_names"))
+# -----------------------------------------------------------------------
 
 def skill_trends(request):
     runs = IngestionRun.objects.filter(status=IngestionRun.Status.SUCCEEDED, finished_at__isnull=False,)
@@ -420,8 +425,9 @@ def skill_trends(request):
         context["message"] = "One of the selected runs has no saved posting observations."
         return render(request, "dashboard/skill_trends.html", context)
 
-    old_counts = Counter(skill for names in older for skill in set(names))
-    new_counts = Counter(skill for names in newer for skill in set(names))
+    old_counts = Counter(skill for names in older.values() for skill in set(names))
+    new_counts = Counter(skill for names in newer.values() for skill in set(names))
+
     rows = []
 
     for skill in old_counts.keys() | new_counts.keys():
@@ -438,12 +444,44 @@ def skill_trends(request):
         })
 
     rows.sort(key=lambda row: (-row["change"], row["skill"]))
+    saved_skills = request.session.get("my_skills", sorted(USER_SKILLS))
+    known_skills = {skill.strip().casefold() for skill in saved_skills}
+
+    rising_missing_skills = [
+        row for row in rows
+        if row["change"] > 0 and row["skill"].casefold() not in known_skills
+    ]
+
+    selected_skill = request.GET.get("skill", "").strip()
+
+    if selected_skill:
+        comparison = compare_skill_snapshots(older, newer, selected_skill)
+        groups = (
+            ("New postings mentioning the skill", "new_postings_with_skill"),
+            ("Removed postings mentioning the skill", "removed_postings_with_skill"),
+            ("Continuing postings that gained the skill", "continuing_postings_gained_skill"),
+            ("Continuing postings that lost the skill", "continuing_postings_lost_skill"),
+        )
+
+        job_ids = {job_id for _, key in groups for job_id in comparison[key]}
+        jobs_by_id = Job.objects.only("title", "url").in_bulk(job_ids)
+
+        context["selected_skill"] = selected_skill
+        context["comparison_groups"] = [
+            {
+                "label": label,
+                "jobs": [jobs_by_id[job_id] for job_id in comparison[key]],
+            }
+            for label, key in groups
+        ]
+
     context.update({
         "older_week": older_week,
         "newer_week": newer_week,
         "old_total": len(older),
         "new_total": len(newer),
         "rows": rows,
+        "rising_missing_skills": rising_missing_skills
     })
     return render(request, "dashboard/skill_trends.html", context)
 
@@ -460,7 +498,14 @@ def import_run_detail(request, run_id):
         "job__title", "job_id"
     )
 
+    postings_with_skills = sum(
+        1 for observation in observations if observation.skill_names
+    )
+    postings_without_skills = len(observations) - postings_with_skills
+
     return render(request, "dashboard/import_run_detail.html", {
         "run": run,
         "observations": observations,
+        "postings_with_skills": postings_with_skills,
+        "postings_without_skills": postings_without_skills,
     })

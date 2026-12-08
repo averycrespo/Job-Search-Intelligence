@@ -1,4 +1,6 @@
 import json
+import re
+from html import unescape
 from io import BytesIO, StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +18,7 @@ from django.utils import timezone
 from django.core.files.uploadedfile import SimpleUploadedFile
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject 
+from unittest.mock import patch
 
 
 class ImportJobTests(TestCase):
@@ -178,6 +181,45 @@ class LatestSuccessfulRunTests(TestCase):
             [older_job.pk, current_job.pk],
         )
 
+    def test_all_skipped_greenhouse_run_preserves_last_snapchat(self):
+        board = "demo"
+        source = f"Greenhouse/{board}"
+        posting = {
+            "internal_job_id": 1,
+            "title": "Backend Developer",
+            "location": {"name": "Remote"},
+            "content": "<p>Experience with Python and Docker.</p>",
+            "absolute_url": "https://example.com/jobs/backend",
+        }
+        invalid_posting = {**posting, "content": ""}
+        responses = [
+            BytesIO(json.dumps({"jobs": [posting]}).encode("utf-8")),
+            BytesIO(json.dumps({"jobs": [invalid_posting]}).encode("utf-8")),
+        ]
+
+        with patch("core.greenhouse.urlopen", side_effect=responses):
+            call_command("import_greenhouse", board, company="Example", stdout=StringIO())
+            # TODO: un-indent after
+            with self.assertRaisesMessage(CommandError, "none passed validation"):
+                call_command("import_greenhouse", board, company="Example", stdout=StringIO())
+
+        successful_run, failed_run = (
+            IngestionRun.objects.filter(source=source).order_by("pk")
+        )
+
+        self.assertEqual(successful_run.status, IngestionRun.Status.SUCCEEDED)
+        self.assertEqual(failed_run.status, IngestionRun.Status.FAILED)
+        self.assertFalse(failed_run.observations.exists())
+
+        response = self.client.get(reverse("home"), {"source": source})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["latest_run"], successful_run)
+        self.assertEqual(
+            [job.url for job in response.context["jobs"]],
+            [posting["absolute_url"]],
+        )
+
+
 def make_resume_pdf():
     writer = PdfWriter()
     page = writer.add_blank_page(width=612, height=792)
@@ -251,3 +293,205 @@ class ResumeUploadTests(TestCase):
         self.assertEqual(saved.context["market_coverage"]["coverage"], 50)
         self.assertEqual(saved.context["selected_source"], source)
         self.assertEqual(list(saved.context["jobs"]), [target_job])
+
+
+class CompareGreenhouseRunsTests(TestCase):
+
+    def test_reports_counts_and_all_four_skill_change_groups(self):
+
+        now = timezone.now()
+        source = "Greenhouse/demo"
+
+        older = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=7)
+        )
+
+        newer = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now,
+        )
+
+        jobs = {
+            number: Job.objects.create(
+                title=f"Posting {number}",
+                company="Example Company",
+                location="Remote",
+                description="Sample posting",
+                url=f"https://example.com/jobs/{number}",
+                source=source,
+            )
+            for number in range(1, 9)
+        }
+
+        older_skills = {1: ["Docker"], 2: ["Docker"], 3: [], 4: ["Docker"], 7: []}
+        newer_skills = {
+            1: ["Docker"], 3: ["Docker"], 4: [],
+            5: ["Docker"], 6: ["Docker"], 8: [],
+        }
+
+        for run, snapshot in ((older, older_skills), (newer, newer_skills)):
+            PostingObservation.objects.bulk_create([
+                PostingObservation(run=run, job=jobs[number], skill_names=skills)
+                for number, skills in snapshot.items()
+            ])
+
+        output = StringIO()
+
+        call_command(
+            "compare_greenhouse_runs",
+            str(older.pk),
+            str(newer.pk),
+            "--skill",
+            "Docker",
+            stdout=output
+        )
+
+        lines = output.getvalue().splitlines()
+
+        expected_lines = [
+            f"Older run #{older.pk}: 3 of 5 postings",
+            f"Newer run #{newer.pk}: 4 of 6 postings",
+            f"New postings mentioning the skill: {jobs[5].pk}, {jobs[6].pk}",
+            f"Removed postings mentioning the skill: {jobs[2].pk}",
+            f"Continuing postings that gained it: {jobs[3].pk}",
+            f"Continuing postings that lost it: {jobs[4].pk}",
+            "Posting share: 60.0% -> 66.7%",
+            "Change: +6.7 percentage points",
+            f"  #{jobs[5].pk}: Posting 5",
+        ]
+
+        for expected in expected_lines:
+                with self.subTest(expected=expected):
+                    self.assertIn(expected, lines)
+
+class RecommendSkillPairTests(TestCase):
+    def test_best_pair_reaches_more_postings_than_two_most_common(self):
+        source = "Greenhouse/demo"
+        run = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=timezone.now(),
+        )
+
+        snapshot_skills = [
+            ["Python", "Docker", "Kubernetes"],
+            ["Python", "Docker", "Kubernetes"],
+            ["Python", "Docker", "Kubernetes"],
+            ["Python", "Docker"],
+            ["Python", "PostgreSQL"],
+            ["Python", "PostgreSQL"],
+        ]
+
+        for number, skills in enumerate(snapshot_skills, start=1):
+            job = Job.objects.create(
+                title=f"Posting {number}",
+                company="Example Company",
+                location="Remote",
+                description="Sample posting",
+                url=f"https://example.com/jobs/{number}",
+                source=source,
+            )
+            PostingObservation.objects.create(
+                run=run,
+                job=job,
+                skill_names=skills,
+            )
+
+        output = StringIO()
+        call_command(
+            "recommend_skill_pair",
+            str(run.pk),
+            "--known",
+            "Python",
+            stdout=output,
+        )
+
+        lines = output.getvalue().splitlines()
+        self.assertIn(
+            "Best pair: Docker + PostgreSQL (6 of 6 postings)",
+            lines,
+        )
+        self.assertIn(
+            "Two most common: Docker + Kubernetes (4 of 6 postings)",
+            lines,
+        )
+        self.assertIn("Difference: 2 postings", lines)
+
+
+class SkillTrendsTests(TestCase):
+    def test_skill_link_preserves_source_and_shows_snapshot_changes(self):
+        source = "Greenhouse/R&D + demo"
+        now = timezone.now()
+        older = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=8),
+        )
+        newer = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now,
+        )
+        older_skills = {1: ["Docker"], 2: ["Docker"], 3: [], 4: ["Docker"], 7: []}
+        newer_skills = {
+            1: ["Docker"], 3: ["Docker"], 4: [],
+            5: ["Docker"], 6: ["Docker"], 8: [],
+        }
+        jobs = {
+            number: Job.objects.create(
+                title=f"Posting {number}",
+                company="Example Company",
+                location="Remote",
+                description="Sample posting",
+                url=f"https://example.com/jobs/{number}",
+                source=source,
+            )
+            for number in range(1, 9)
+        }
+        for run, snapshot in ((older, older_skills), (newer, newer_skills)):
+            PostingObservation.objects.bulk_create([
+                PostingObservation(run=run, job=jobs[number], skill_names=skills)
+                for number, skills in snapshot.items()
+            ])
+
+        trends_url = reverse("skill_trends")
+        overview = self.client.get(trends_url, {"source": source})
+        self.assertContains(overview, "3 of 5 (60.0%)")
+        self.assertContains(overview, "4 of 6 (66.7%)")
+        self.assertContains(overview, "+6.7")
+        link_match = re.search(
+            r'<th scope="row">\s*<a href="([^"]+)">\s*Docker\s*</a>\s*</th>',
+            overview.content.decode(),
+        )
+        self.assertIsNotNone(link_match)
+
+        detail = self.client.get(trends_url + unescape(link_match.group(1)))
+        self.assertContains(detail, "Posting changes for Docker")
+        self.assertEqual(detail.context["selected_source"], source)
+        self.assertEqual(detail.context["selected_skill"], "Docker")
+
+        expected_groups = [
+            ("New postings mentioning the skill", (5, 6)),
+            ("Removed postings mentioning the skill", (2,)),
+            ("Continuing postings that gained the skill", (3,)),
+            ("Continuing postings that lost the skill", (4,)),
+        ]
+        actual_groups = [
+            (group["label"], [job.pk for job in group["jobs"]])
+            for group in detail.context["comparison_groups"]
+        ]
+        self.assertEqual(
+            actual_groups,
+            [(label, [jobs[number].pk for number in numbers])
+             for label, numbers in expected_groups],
+        )
+        for label, numbers in expected_groups:
+            self.assertContains(detail, f"<h3>{label}</h3>", html=True)
+            for number in numbers:
+                job = jobs[number]
+                self.assertContains(
+                    detail, f'<a href="{job.url}">{job.title}</a>', html=True
+                )

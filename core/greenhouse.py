@@ -28,7 +28,7 @@ def fetch_greenhouse_jobs(board_token, company):
 
         postings = payload.get("jobs") if isinstance(payload, dict) else None
         if not isinstance(postings, list):
-            raise Valueerror("Greenhouse response did not contain a jobs list.")
+            raise ValueError("Greenhouse response did not contain a jobs list.")
 
         rows = []
         for posting in postings:

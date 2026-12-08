@@ -4,6 +4,14 @@
 <p>{{ run.source }} · {{ run.get_status_display }}</p>
 <p>Started {{ run.started_at|date:"M j, Y, g:i A T" }}</p>
 
+<section>
+    <h2>Skill detection summary</h2>
+    <ul>
+        <li>Postings with detected skills: {{ postings_with_skills }}</li>
+        <li>Postings with no detected skills: {{ postings_without_skills }}</li>
+    </ul>
+</section>
+
 <h2>Postings observed ({{ observations|length }})</h2>
 <ul>
     {% for observation in observations %}
