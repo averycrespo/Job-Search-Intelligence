@@ -31,7 +31,7 @@ Run these commands from the repository root in **Git Bash on Windows**. You'll n
 ```bash
 py -3.13 -m venv .venv
 source .venv/Scripts/activate
-python -m pip install "Django==6.1.3" pypdf python-dotenv
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Configure your local environment
