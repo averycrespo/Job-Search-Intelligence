@@ -30,6 +30,11 @@ class Command(BaseCommand):
             with transaction.atomic():
                 result = import_job_rows(rows)
 
+                if rows and not result["job_ids"]:
+                    raise CommandError(
+                        "Greenhouse returned postings, but none passed validation."
+                    )
+
                 observed_jobs = Job.objects.filter(
                     pk__in=result["job_ids"]
                 ).prefetch_related("skills")

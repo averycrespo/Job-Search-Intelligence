@@ -30,7 +30,11 @@
         <tbody>
             {% for row in rows %}
                 <tr>
-                    <th scope="row">{{ row.skill }}</th>
+                    <th scope="row">
+                        <a href="?source={{ selected_source|urlencode }}&amp;skill={{ row.skill|urlencode }}">
+                            {{ row.skill }}
+                        </a>
+                    </th>
                     <td>{{ row.old_count }} of {{ old_total }} ({{ row.old_share|floatformat:1 }}%)</td>
                     <td>{{ row.new_count }} of {{ new_total }} ({{ row.new_share|floatformat:1 }}%)</td>
                     <td>{% if row.change > 0 %}+{% endif %}{{ row.change|floatformat:1 }}</td>
@@ -38,6 +42,43 @@
             {% endfor %}
         </tbody>
     </table>
+
+    {% if rising_missing_skills %}
+    <section>
+        <h2>Rising skills You're missing</h2>
+        <ul>
+            {% for row in rising_missing_skills %}
+                <li>
+                    <a href="?source={{ selected_source|urlencode }}&amp;skill={{ row.skill|urlencode }}">
+                        {{ row.skill }}
+                    </a>
+                    — {{ row.old_count }} of {{ old_total }}
+                    ({{ row.old_share|floatformat:1 }}%)
+                    to {{ row.new_count }} of {{ new_total }}
+                    ({{ row.new_share|floatformat:1 }}%),
+                    up {{ row.change|floatformat:1 }} percentage points
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}
+    
 {% else %}
     <p>No skills were detected in either run.</p>
+{% endif %}
+
+{% if selected_skill %}
+    <h2>Posting changes for {{ selected_skill }}</h2>
+    <p>The share also depends on the total number of postings in each snapshot.</p>
+
+    {% for group in comparison_groups %}
+        <h3>{{ group.label }}</h3>
+        <ul>
+            {% for job in group.jobs %}
+                <li><a href="{{ job.url }}">{{ job.title }}</a></li>
+            {% empty %}
+                <li>None</li>
+            {% endfor %}
+        </ul>
+    {% endfor %}
 {% endif %}

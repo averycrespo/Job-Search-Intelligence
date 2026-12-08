@@ -17,13 +17,31 @@ def extract_skills_for_job(job):
     return found_skills
 
 
+# Stricter matching rules for specific technologies
+SPECIAL_SKILL_PATTERNS = {
+    "Go": re.compile(
+        r"(?<!\w)(?:Golang|Go\s+(?:programming|developer|engineer|language))(?!\w)",
+        re.IGNORECASE,
+    ),
+    "R": re.compile(r"(?<![\w&])R(?![\w&])"),
+    "C": re.compile(r"(?<!\w)C(?![\w+#])"),
+}
+
 def extract_skills(description):
     found_skills = []
-    description = description.lower()
+
     for skill_name in SKILLS:
-        pattern = rf"(?<!\w){re.escape(skill_name)}(?!\w)"
-        if re.search(pattern, description, flags=re.IGNORECASE):
+        special_pattern = SPECIAL_SKILL_PATTERNS.get(skill_name)
+
+        if special_pattern is not None:
+            match = special_pattern.search(description)
+        else:
+            pattern = rf"(?<!\w){re.escape(skill_name)}(?!\w)"
+            match = re.search(pattern, description, flags=re.IGNORECASE)
+
+        if match:
             found_skills.append(skill_name)
+
     return found_skills
 
 
