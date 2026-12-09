@@ -353,6 +353,15 @@ def home(request):
         "totalJobs": total_jobs,
         "coverage": market_coverage["coverage"],
         "recommendation": recommendation,
+        "learningPlan": {
+            "skills": learning_plan["skills"],
+            "postingCount": learning_plan["posting_count"],
+            "totalPostings": learning_plan["total_postings"],
+            "mostCommon": {
+                "skills": learning_plan["most_common"]["skills"],
+                "postingCount": learning_plan["most_common"]["posting_count"],
+            },
+        } if learning_plan else None
     }
 
     return render(request,"dashboard/home.html",

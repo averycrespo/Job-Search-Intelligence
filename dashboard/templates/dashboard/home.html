@@ -1,5 +1,5 @@
 {% load static %}
-
+<link rel="stylesheet" href="{% static 'dashboard/learning-plan.css' %}">
 <h1>Job Search Intelligence</h1>
 
 <!-- Classic Navigation -->
@@ -107,18 +107,21 @@
 {% if learning_plan %}
     <section id="learning-plan">
         <h3>Two-skill learning plan</h3>
-        <p>
-            <strong>{{ learning_plan.skills|join:" + " }}</strong>
-            — {{ learning_plan.posting_count }} of
-            {{ learning_plan.total_postings }} matching postings
-            mention at least one skill in this pair.
-        </p>
-        <p>
-            Two most common missing skills:
-            {{ learning_plan.most_common.skills|join:" + " }}
-            — {{ learning_plan.most_common.posting_count }} of
-            {{ learning_plan.total_postings }} matching postings.
-        </p>
+
+        <div id="learning-plan-content">
+            <p>
+                <strong>{{ learning_plan.skills|join:" + " }}</strong>
+                — {{ learning_plan.posting_count }} of
+                {{ learning_plan.total_postings }} matching postings
+                mention at least one skill in this pair.
+            </p>
+            <p>
+                Two most common missing skills:
+                {{ learning_plan.most_common.skills|join:" + " }}
+                — {{ learning_plan.most_common.posting_count }} of
+                {{ learning_plan.total_postings }} matching postings.
+            </p>
+        </div>
     </section>
 {% endif %}
 
