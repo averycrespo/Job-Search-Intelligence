@@ -166,9 +166,9 @@ jobs:
 
           check_snapshot() {
             local page
-            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 \
-              http://127.0.0.1:18000/ >/dev/null
-            page=$(curl -fsS http://127.0.0.1:18000/imports/1/)
+            curl -fsS --retry 10 --retry-all-errors --retry-delay 1 \
+              --max-time 5 --output /dev/null \
+              http://127.0.0.1:18000/
             if [[ "$page" != *"Smoke-test snapshot posting"* ]]; then
               echo "The saved posting observation is missing from import run #1"
               return 1
