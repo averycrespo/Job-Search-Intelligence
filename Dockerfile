@@ -1,3 +1,13 @@
+FROM node:24-bookworm-slim AS frontend-build
+
+WORKDIR /app/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -14,6 +24,7 @@ RUN useradd --create-home --uid 10001 appuser \
 COPY manage.py ./
 COPY jobintel/ ./jobintel
 COPY dashboard/ ./dashboard
+COPY --from=frontend-build /app/dashboard/static/dashboard/insights/ ./dashboard/static/dashboard/insights/
 COPY core/ ./core/
 
 USER appuser
