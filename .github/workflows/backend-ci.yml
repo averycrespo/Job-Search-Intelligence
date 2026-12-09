@@ -66,6 +66,97 @@ jobs:
         run: >-
           docker run --rm -e DJANGO_SECRET_KEY
           massapply:ci python manage.py test dashboard.tests
+      
+      - name: Verify staging startup and snapshot persistence
+        shell: bash
+        env: 
+          DJANGO_SQLITE_PATH: /data/db.sqlite3
+          DJANGO_ALLOWED_HOSTS: 127.0.0.1
+        run: |
+          set -euo pipefail
+
+          container="massapply-smoke"
+          volume="massapply-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mount="type=volume,source=$volume,target=/data"
+          app_args=(--mount "$mount" -e DJANGO_SECRET_KEY
+                   -e DJANGO_SQLITE_PATH -e DJANGO_ALLOWED_HOSTS)
+
+          cleanup() {
+            if [ "$?" -ne 0 ]; then 
+              docker logs "$container" 2>&1 || true
+            fi 
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            docker volume rm "$volume" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker volume create "$volume" >/dev/null
+          docker run --rm --user 0 --mount "$mount" massapply:ci chown 10001 /data
+          docker run --rm "${app_args[@]}" massapply:ci python manage.py migrate
+
+          docker run --rm -i "${app_args[@]}" massapply:ci python - <<'PY'
+          import os 
+          
+          os.environ["DJANGO_SETTINGS_MODULE"] = "jobintel.settings"
+
+          import django
+          django.setup()
+
+          from django.conf import settings
+          from django.utils import timezone
+          from dashboard.models import Job, IngestionRun, PostingObservation
+          
+          assert str(settings.DATABASES["default"]["NAME"]) == "/data/db.sqlite3"
+
+          source = "Greenhouse/ci-smoke"
+          run = IngestionRun.objects.create(
+              pk=1,
+              source=source,
+              status=IngestionRun.Status.SUCCEEDED,
+              finished_at=timezone.now()
+          )
+          job = Job.objects.create(
+              title="Current posting title",
+              company="Example",
+              location="Remote",
+              description="Experience with Docker.",
+              url="https://example.com/jobs/ci-smoke",
+              source=source,
+          )
+          PostingObservation.objects.create(
+              run=run,
+              job=job,
+              skill_names=["Docker"],
+              title_at_import="Smoke-test snapshot posting",
+              location_at_import="Remote",
+          )
+          PY
+
+          start_app() {
+            docker run -d --name "$container" "${app_args[@]}" \
+              -p 127.0.0.1:18000:8000 massapply:ci
+          }
+
+          check_snapshot() {
+            local page
+            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 \
+              http://127.0.0.1:18000/ >/dev/null
+            page=$(curl -fsS http://127.0.0.1:18000/imports/1/)
+            if [[ "$page" != *"Smoke-test snapshot posting"* ]]; then
+              echo "The saved posting observation is missing from import run #1"
+              return 1
+            fi
+          }
+
+          start_app
+          check_snapshot
+
+          docker stop "$container" >/dev/null
+          docker rm "$container" >/dev/null
+
+          start_app
+          check_snapshot
+          echo "Gunicorn served the same saved snapshot after container replacement."
 
       - name: Save the tested image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -80,7 +171,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-  
+
+
   publish:
     name: Publish tested image to GHCR
     needs: [django, container]
