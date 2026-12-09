@@ -104,7 +104,7 @@ jobs:
           container="massapply-smoke"
           volume="massapply-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           mount="type=volume,source=$volume,target=/data"
-          app_args=(--mount "$mount" -e DJANGO_SECRET_KEY
+          app_args=(--mount "$mount" -e DJANGO_SECRET_KEY -e DJANGO_DEBUG
                    -e DJANGO_SQLITE_PATH -e DJANGO_ALLOWED_HOSTS)
 
           cleanup() {
@@ -133,6 +133,7 @@ jobs:
           from dashboard.models import Job, IngestionRun, PostingObservation
           
           assert str(settings.DATABASES["default"]["NAME"]) == "/data/db.sqlite3"
+          assert settings.DEBUG is False, "The staging smoke test requires DEBUG=False"
 
           source = "Greenhouse/ci-smoke"
           run = IngestionRun.objects.create(
@@ -174,8 +175,26 @@ jobs:
             fi
           }
 
+          check_react_bundle() {
+            local response
+            response=$(curl --fail --silent --show-error \
+              --output /dev/null --write-out '%{http_code} %{content_type}' \
+              http://127.0.0.1:18000/static/dashboard/insights/dashboard-insights.js)
+
+            case "$response" in
+              "200 text/javascript"*|"200 application/javascript"*)
+                echo "Gunicorn served the React bundle with DEBUG=False."
+                ;;
+              *)
+                echo "Expected HTTP 200 with JavaScript, got: $response" >&2
+                return 1
+                ;;
+            esac
+          }
+
           start_app
           check_snapshot
+          check_react_bundle
 
           docker stop "$container" >/dev/null
           docker rm "$container" >/dev/null

@@ -29,4 +29,6 @@ COPY core/ ./core/
 
 USER appuser
 
+RUN DJANGO_SECRET_KEY=collectstatic-build-only python manage.py collectstatic --noinput
+
 CMD ["gunicorn", "--bind", "0.0.0.0:8000", "jobintel.wsgi:application"]
