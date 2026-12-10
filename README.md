@@ -1,6 +1,6 @@
-# MassApply
+# Job-Search-Intelligence 
 
-MassApply is a job-market intelligence dashboard. Import job postings, filter them by title, location, or source, and compare the skills employers mention with the skills you already have. The dashboard helps you decide which jobs to review first, which skills to learn together, and how demand changed between Greenhouse snapshots.
+Job-Search-Intelligence is a job-market intelligence dashboard. Import job postings, filter them by title, location, or source, and compare the skills employers mention with the skills you already have. The dashboard helps you decide which jobs to review first, which skills to learn together, and how demand changed between Greenhouse snapshots.
 
 ## Features
 
