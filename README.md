@@ -1,82 +1,71 @@
 # MassApply
 
-MassApply is a job-market intelligence dashboard that turns job postings into a ranked list of skills worth investigating. Import a set of roles, narrow it by job title, location, or source, and compare the skills mentioned in those postings with the skills you already know. Each recommendation links back to the postings that contributed to it.
+MassApply is a job-market intelligence dashboard. Import job postings, filter them by title, location, or source, and compare the skills employers mention with the skills you already have. The dashboard helps you decide which jobs to review first, which skills to learn together, and how demand changed between Greenhouse snapshots.
 
 ## Features
 
-- **Job posting import.** Load postings from JSON. The importer matches records by URL, updates changed fields, skips rows missing required fields, and reports how many were added, updated, unchanged, or skipped.
-- **Skill demand and location charts.** View the share of matching postings that mention each skill and the number of matching postings in each top location. The dashboard also summarizes top employers.
-- **Personalized skill recommendations.** Enter a comma-separated skill list to see missing skills ranked by posting frequency, their posting counts, and the projected coverage after learning each skill.
-- **Skill market coverage.** Compare detected skill mentions covered by your skill list with mentions you haven't covered in a doughnut chart.
-- **Skill detail and saved jobs.** Open a skill to see matching postings and related skills. The detail view carries over the dashboard filters. Your skill list and saved jobs are stored in the Django session.
+- **Job ingestion and history.** Import a JSON file or fetch a public Greenhouse board. Imports match jobs by URL and report how many were added, updated, unchanged, or skipped. Greenhouse runs preserve the posting title, location, and detected skills as they appeared at import time.
+- **Personalized recommendations.** Enter your skills or extract suggestions from a PDF résumé. See skill demand, market coverage, and the projected coverage from learning a missing skill. Save postings to a shortlist.
+- **Two-skill learning plan.** Compare the recommended pair with the two most common missing skills. A posting that mentions both skills counts once toward the pair's reach.
+- **Job fit report.** Rank filtered postings by the share of detected skills you already have. Postings with no detected skills appear last. Missing skills link to detail pages that retain the title, location, and source filters.
+- **Skill Trends.** Compare weekly snapshots and see which postings were added, removed, or changed their skill mentions. Trends flags incomplete comparisons when either run skipped postings and shows a notice when detector versions differ or are unknown.
+- **Analytics export.** Write two saved Greenhouse runs to JSON Lines for analysis in tools such as BigQuery. The export preserves postings with no detected skills.
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
 | Application | Python 3.13, Django 6.1 |
-| Persistence | SQLite, Django ORM and migrations |
-| Frontend | Django templates, HTML, CSS, JavaScript |
-| Charts | Chart.js 4.5.1, loaded from cdnjs |
-| Skill extraction | Case-insensitive regular expressions over a shared skill catalog |
-| Testing | Django's built-in test runner |
+| Database | SQLite, Django ORM and migrations |
+| Frontend | Django templates, React, TypeScript, Vite, Chart.js |
+| Skill detection and résumé parsing | Shared skill catalog, regular expressions, pypdf |
+| Container | Docker, Gunicorn, WhiteNoise |
+| Testing and CI | Django test runner, GitHub Actions, GitHub Container Registry (GHCR) |
 
-## Getting started
+Django renders fallbacks for the React dashboard sections, including the learning plan and job fit report.
 
+## Run locally
 
-Run these commands from the repository root in **Git Bash on Windows**. You'll need Python 3.13.
-
-### 1. Create a virtual environment
+Run these commands from the repository root in **Git Bash on Windows**. Use Python 3.13 and Node.js 24. Node is needed to build the React bundle.
 
 ```bash
 py -3.13 -m venv .venv
 source .venv/Scripts/activate
 python -m pip install -r requirements.txt
-```
-
-### 2. Configure your local environment
-
-On a fresh checkout, copy the example file:
-
-```bash
 test -f .env || cp .env.example .env
 ```
 
-Generate a Django secret key locally:
+Generate a Django secret key and paste it after `DJANGO_SECRET_KEY=` in your local `.env` file. Keep the example settings for debug mode and allowed hosts for local development.
 
 ```bash
 python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
 ```
 
-Open `.env` and paste the generated value after `DJANGO_SECRET_KEY=`. Keep the local development defaults for `DJANGO_DEBUG` and `DJANGO_ALLOWED_HOSTS`. `.env` is ignored by Git and should stay local.
-
-### 3. Initialize the database and run the app
+Apply the migrations, load the bundled sample postings, and build the frontend.
 
 ```bash
 python manage.py migrate
-python manage.py import_jobs data/jobs.json
 python manage.py import_jobs data/sample_jobs.json
-cd frontend
-npm ci
-npm run build
-cd ..
+(cd frontend && npm ci && npm run build)
 python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/>. Select **Manual pilot** in the **Source** dropdown to explore the pilot data. Upload a PDF résumé or enter your skills manually, then open a recommended skill to see the postings that mention it.
+Open [the local dashboard](http://127.0.0.1:8000/) and pick **Manual pilot** in the **Source** filter. Enter some skills under **My skills** and try the learning plan and job fit report.
 
-## Importing your own postings
+## Import postings
 
-Save a UTF-8 JSON array using the following format. The `source` field is optional and defaults to `Manual`. Use a distinct source label for a batch you want to analyze on its own.
+### JSON files
+
+Pass a UTF-8 JSON array to `import_jobs`. Each posting needs a URL, title, company, location, and description. The optional source defaults to `Manual`.
 
 ```json
 [
   {
+    "url": "https://example.com/careers/backend-engineer",
     "title": "Backend Software Engineer",
     "company": "Example Company",
     "location": "Raleigh, NC",
-    "description": "Build Python APIs.\nExperience with PostgreSQL and Docker preferred.",
-    "url": "https://example.com/careers/backend-engineer",
+    "description": "Build Python APIs. Experience with PostgreSQL and Docker preferred.",
     "source": "Backend pilot"
   }
 ]
@@ -86,41 +75,65 @@ Save a UTF-8 JSON array using the following format. The `source` field is option
 python manage.py import_jobs data/my_jobs.json
 ```
 
-Rerunning an import with the same URLs updates existing rows. Each successful import refreshes skill tags across stored postings, including when the import reports all rows as unchanged. After editing the skill catalog, rerun an import to apply the catalog changes.
+### Greenhouse boards
 
-## How the analysis works
+Pass the public board token and the company name you want to display. Replace `BOARD_TOKEN` with the token for the board you want to import.
 
-`Job` and `Skill` have a many-to-many relationship. The import pipeline scans job descriptions against the shared catalog and links each detected skill to the job once. The dashboard filters the job set before aggregating those links.
+```bash
+python manage.py import_greenhouse BOARD_TOKEN --company "Example Company"
+```
+
+The command prints the run ID. Open **Import history** to see the run details, the number of postings with and without detected skills, and the saved observations. The **Current Greenhouse postings** filter uses the latest successful snapshot from each board.
+
+## Compare and export snapshots
+
+Skill Trends uses the latest successful run in each of the two most recent calendar weeks that have runs for the selected source. To compare two specific runs from the same board, pass their IDs from oldest to newest.
+
+```bash
+python manage.py compare_greenhouse_runs 12 19 --skill Docker
+```
+
+To export two saved Greenhouse runs, replace `12` and `19` with IDs from **Import history**.
+
+```bash
+python manage.py export_snapshot_observations 12 19 --output snapshots.jsonl
+```
+
+The export writes one UTF-8 JSON object per posting observation, with the run ID, job ID, source, snapshot timestamp, detector version, skip count, and skill names. A posting with no detected skills appears with `"skill_names": []`. A successful rerun replaces the output file. When loading it into BigQuery, use JSON Lines and set `skill_names` to a repeated string field.
+
+## How the metrics work
 
 | Metric | Calculation |
 | --- | --- |
-| Skill demand | Matching postings that mention a skill ÷ all matching postings |
-| Skill market coverage | Detected skill mentions covered by **My skills** ÷ all detected skill mentions in the matching postings |
-| Coverage if learned | The same coverage calculation with one candidate skill added to **My skills** |
+| Skill demand | Matching postings mentioning the skill divided by all matching postings |
+| Skill market coverage | Detected skill mentions covered by **My skills** divided by all detected skill mentions in the matching postings |
+| Learning plan reach | Unique matching postings mentioning at least one skill in the pair |
+| Job fit | Detected skills the user already has divided by all detected skills for that posting |
 
-A posting can contribute several skill mentions to the coverage calculation. A detected mention can come from a requirement, a preferred qualification, or another part of the description. Use the skill detail page to review the underlying postings before acting on a recommendation.
+A detected mention can come from a requirement, a preferred qualification, or another part of the posting. Skill detail pages link to the source postings so you can check the context.
+
+## Tests and CI
+
+```bash
+python manage.py check
+python manage.py test dashboard.tests
+(cd frontend && npm run build)
+```
+
+[GitHub Actions](.github/workflows/backend-ci.yml) runs Django checks and tests, builds the frontend, and builds and tests the Docker image. A smoke test starts Gunicorn with debug disabled, checks the React bundle over HTTP, and confirms that a sample snapshot survives container replacement with SQLite on a mounted volume. On pushes to `main`, the workflow publishes the tested image to GHCR with a commit SHA tag after the Django and container jobs pass.
 
 ## Project structure
 
 | Path | Responsibility |
 | --- | --- |
-| [`dashboard/models.py`](dashboard/models.py) | Posting and skill data models |
-| [`dashboard/views.py`](dashboard/views.py) | Dashboard filters, recommendations, skill detail, and saved jobs |
-| [`dashboard/templates/dashboard/`](dashboard/templates/dashboard/) | Dashboard, skill detail, and saved job templates |
-| [`dashboard/management/commands/import_jobs.py`](dashboard/management/commands/import_jobs.py) | JSON import command |
-| [`core/skill_pipeline.py`](core/skill_pipeline.py) | Skill detection and job-to-skill synchronization |
-| [`core/skill_extractor.py`](core/skill_extractor.py) | Shared skill catalog and summary counts |
-| [`core/skill_gap.py`](core/skill_gap.py) | Skill gaps, coverage, and recommendation calculations |
-| [`data/`](data/) | Example postings and manually collected pilot data |
-
-## Tests
-
-```bash
-python manage.py test dashboard.tests
-```
-
-The importer tests cover valid and invalid input, repeat imports, updating an existing posting, and replacing its skill tags when the description changes.
+| [`dashboard/models.py`](dashboard/models.py) | Jobs, skills, ingestion runs, and posting observations |
+| [`dashboard/views.py`](dashboard/views.py) | Filters, recommendations, skill trends, and saved jobs |
+| [`dashboard/management/commands/`](dashboard/management/commands/) | Import, snapshot comparison, and export commands |
+| [`core/skill_catalog.py`](core/skill_catalog.py) | Shared list of recognized skills |
+| [`core/skill_pipeline.py`](core/skill_pipeline.py) | Detector version, matching rules, and posting skill synchronization |
+| [`frontend/src/`](frontend/src/) | React dashboard components |
+| [`data/`](data/) | Sample postings for local development |
 
 ## Project status
 
-MassApply is in active development. The dashboard currently uses JSON imports for data collection. A planned next milestone is to connect one public job feed to the existing import workflow so postings can be refreshed without manual entry.
+The app, Greenhouse imports, snapshot comparisons, and JSON Lines export are implemented. The container build and registry publish workflow are in place. Next milestones include running the published image on a staging host, refining the dashboard styling, and comparing additional live snapshots.
