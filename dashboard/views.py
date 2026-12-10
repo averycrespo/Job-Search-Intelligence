@@ -275,6 +275,24 @@ def home(request):
 
     filter_query = urlencode(filter_params)
 
+    filter_suffix = f"?{filter_query}" if filter_query else ""
+
+    for row in job_fit_rows:
+        skills_by_name = {}
+        for skill in row["job"].skills.all():
+            skills_by_name.setdefault(skill.name.strip().casefold(), skill)
+
+        row["missing_skill_links"] = [
+            {
+                "name": name,
+                "url": reverse(
+                    "skill_detail", args=[skills_by_name[name.casefold()].pk],
+                ) + filter_suffix,
+            }
+            for name in row["missing_skills"]
+        ]
+
+
     skills = (
         Skill.objects.filter(jobs__in=jobs)
         .annotate(job_count=Count("jobs"))
@@ -360,7 +378,7 @@ def home(request):
                 "url": row["job"].url,
                 "matchedCount": row["matched_count"],
                 "detectedCount": row["detected_count"],
-                "missingSkills": row["missing_skills"],
+                "missingSkills": row["missing_skill_links"],
             }
             for row in job_fit_rows
         ],
@@ -441,10 +459,27 @@ def skill_trends(request):
     older_run, older = latest_week_observations(runs, older_week)
     newer_run, newer = latest_week_observations(runs, newer_week)
 
+    older_version = older_run.detector_version
+    newer_version = newer_run.detector_version
+
     if not older or not newer:
         context["message"] = "One of the selected runs has no saved posting observations."
         return render(request, "dashboard/skill_trends.html", context)
 
+
+    if older_run.skipped or newer_run.skipped:
+        context["message"] = (
+            "Comparison is incomplete because one or more postings were skipped during import."
+        )
+        return render(request, "dashboard/skill_trends.html", context)
+    if not older_version or not newer_version:
+        context["detector_notice"] = ("The detector version is unknown for one or both snapshots.")
+    elif older_version != newer_version:
+        context["detector_notice"] = (
+            f"These snapshots used different skill detector version "
+            f"({older_version} and {newer_version}). "
+            "Some changes may reflect how skills were detected."
+        )
     old_counts = Counter(skill for names in older.values() for skill in set(names))
     new_counts = Counter(skill for names in newer.values() for skill in set(names))
 

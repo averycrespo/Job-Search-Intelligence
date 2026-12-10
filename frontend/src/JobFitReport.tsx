@@ -4,7 +4,7 @@ export type JobFitRow = {
     url: string;
     matchedCount: number;
     detectedCount: number;
-    missingSkills: string[];
+    missingSkills: { name: string, url: string}[];
 };
 
 
@@ -29,7 +29,19 @@ export function JobFitReport( { rows }: {rows : JobFitRow[] } ) {
             ) : (
               <>
                 <td>{row.matchedCount} of {row.detectedCount}</td>
-                <td>{row.missingSkills.join(", ") || "None"}</td>
+                <td>
+                    {row.missingSkills.length > 0 ? (
+                        <ul>
+                        {row.missingSkills.map((skill) => (
+                            <li key={skill.name}>
+                            <a href={skill.url}>{skill.name}</a>
+                            </li>
+                        ))}
+                        </ul>
+                    ) : (
+                        "None"
+                    )}
+                    </td>
               </>
             )}
           </tr>

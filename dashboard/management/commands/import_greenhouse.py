@@ -8,6 +8,8 @@ from django.utils import timezone
 
 from dashboard.models import IngestionRun, Job, PostingObservation
 
+from core.skill_pipeline import SKILL_DETECTOR_VERSION
+
 class Command(BaseCommand):
     help = "Import published postings from one Greenhouse job board."
 
@@ -53,6 +55,7 @@ class Command(BaseCommand):
                 IngestionRun.objects.filter(pk=run.pk).update(
                     status=IngestionRun.Status.SUCCEEDED,
                     finished_at=timezone.now(),
+                    detector_version=SKILL_DETECTOR_VERSION,
                     added=result["added"],
                     updated=result["updated"],
                     unchanged=result["unchanged"],

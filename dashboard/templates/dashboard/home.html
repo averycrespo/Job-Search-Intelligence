@@ -145,7 +145,17 @@
                             </th>
                             {% if row.detected_count %}
                                 <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
-                                <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
+                                <td>
+                                    {% if row.missing_skill_links %}
+                                        <ul>
+                                            {% for skill in row.missing_skill_links %}
+                                                <li><a href="{{ skill.url }}">{{ skill.name }}</a></li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        None
+                                    {% endif %}
+                                </td>
                             {% else %}
                                 <td colspan="2">No skills detected</td>
                             {% endif %}

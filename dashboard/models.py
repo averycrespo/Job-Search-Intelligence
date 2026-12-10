@@ -46,6 +46,7 @@ class IngestionRun(models.Model):
     updated = models.PositiveIntegerField(default=0)
     unchanged = models.PositiveIntegerField(default=0)
     skipped = models.PositiveIntegerField(default=0)
+    detector_version = models.CharField(max_length=32, blank=True, default="")
     error_message = models.TextField(blank=True)
 
 class PostingObservation(models.Model):

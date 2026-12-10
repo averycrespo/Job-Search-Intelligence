@@ -1,6 +1,7 @@
 from dashboard.models import Job, Skill
 from core.skill_extractor import SKILLS
 import re
+SKILL_DETECTOR_VERSION = "1"
 
 def populate_job_skills():
     for job in Job.objects.all():

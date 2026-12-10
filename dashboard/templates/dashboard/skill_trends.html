@@ -15,6 +15,10 @@
     </form>
 {% endif %}
 
+{% if detector_notice %}
+    <p>{{ detector_notice }}</p>
+{% endif %}
+
 {% if message %}
     <p>{{ message }}</p>
 {% elif rows %}
