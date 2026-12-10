@@ -353,6 +353,17 @@ def home(request):
         "totalJobs": total_jobs,
         "coverage": market_coverage["coverage"],
         "recommendation": recommendation,
+        "jobFitRows": [
+            {
+                "id": row["job_id"],
+                "title": row["job"].title,
+                "url": row["job"].url,
+                "matchedCount": row["matched_count"],
+                "detectedCount": row["detected_count"],
+                "missingSkills": row["missing_skills"],
+            }
+            for row in job_fit_rows
+        ],
         "learningPlan": {
             "skills": learning_plan["skills"],
             "postingCount": learning_plan["posting_count"],

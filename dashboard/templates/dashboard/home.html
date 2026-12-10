@@ -128,30 +128,32 @@
 {% if job_fit_rows %}
     <section id="job-fit">
         <h3>Jobs to review first</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th scope="col">Posting</th>
-                    <th scope="col">Detected skills matched</th>
-                    <th scope="col">Missing skills</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in job_fit_rows %}
+        <div id="job-fit-content">
+            <table>
+                <thead>
                     <tr>
-                        <th scope="row">
-                            <a href="{{ row.job.url }}">{{ row.job.title }}</a>
-                        </th>
-                        {% if row.detected_count %}
-                            <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
-                            <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
-                        {% else %}
-                            <td colspan="2">No skills detected</td>
-                        {% endif %}
+                        <th scope="col">Posting</th>
+                        <th scope="col">Detected skills matched</th>
+                        <th scope="col">Missing skills</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for row in job_fit_rows %}
+                        <tr>
+                            <th scope="row">
+                                <a href="{{ row.job.url }}">{{ row.job.title }}</a>
+                            </th>
+                            {% if row.detected_count %}
+                                <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
+                                <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
+                            {% else %}
+                                <td colspan="2">No skills detected</td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </section>
 {% endif %}
 
