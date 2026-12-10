@@ -20,6 +20,8 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject 
 from unittest.mock import patch
 
+from core.skill_pipeline import SKILL_DETECTOR_VERSION
+
 
 class ImportJobTests(TestCase):
     # Valid and Invalid Job posting test case 
@@ -533,6 +535,8 @@ class SkillTrendsTests(TestCase):
         self.assertEqual(newer.status, IngestionRun.Status.SUCCEEDED)
         self.assertEqual(newer.skipped, 1)
         self.assertEqual(newer.observations.count(), 1)
+        self.assertEqual(newer.detector_version, SKILL_DETECTOR_VERSION)
+
 
         url = reverse("skill_trends")
         for filters in ({"source": source}, {"source": source, "skill": "Docker"}):
@@ -542,6 +546,60 @@ class SkillTrendsTests(TestCase):
                 self.assertContains(response, "Comparison is incomplete")
                 self.assertNotContains(response, "Change (percentage points)")
                 self.assertNotContains(response, "Removed postings mentioning the skill")
+
+    def test_detector_version_notice_keeps_comparison_visible(self):
+        source = "Greenhouse/version-demo"
+        now = timezone.now()
+
+        older = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=8),
+        )
+        newer = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now,
+            detector_version="1",
+        )
+
+        job = Job.objects.create(
+            title="Backend Engineer",
+            company="Example Company",
+            location="Remote",
+            description="Experience with Docker.",
+            url="https://example.com/jobs/backend",
+            source=source,
+        )
+        for run in (older, newer):
+            PostingObservation.objects.create(
+                run=run,
+                job=job,
+                skill_names=["Docker"],
+            )
+
+        url = reverse("skill_trends")
+        cases = [
+            ("2", "Some changes may reflect how skills were detected."),
+            ("", "The detector version is unknown for one or both snapshots."),
+            ("1", None),
+        ]
+
+        for older_version, expected_notice in cases:
+            older.detector_version = older_version
+            older.save(update_fields=["detector_version"])
+
+            for skill in ("", "Docker"):
+                with self.subTest(older_version=older_version, skill=skill):
+                    response = self.client.get(
+                        url, {"source": source, "skill": skill}
+                    )
+
+                    self.assertContains(response, "Change (percentage points)")
+                    if expected_notice is None:
+                        self.assertIsNone(response.context.get("detector_notice"))
+                    else:
+                        self.assertContains(response, expected_notice)
 
 class JobFitReportTests(TestCase):
     @classmethod
