@@ -28,6 +28,17 @@ class Job(models.Model):
     def __str__(self):
         return f"{self.title} - {self.company}"
 
+class JobSearchDocument(models.Model):
+    job = models.OneToOneField(
+        Job,
+        on_delete=models.CASCADE,
+        related_name="search_document"
+    )
+    text = models.TextField()
+    embedding = models.JSONField()
+    embedding_model = models.CharField(max_length=150)
+    content_hash = models.CharField(max_length=64)
+
 class IngestionRun(models.Model):
     class Status(models.TextChoices):
         RUNNING = "running", "Running",
