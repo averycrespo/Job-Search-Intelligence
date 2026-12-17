@@ -56,6 +56,34 @@
     </select>
 </form>
 
+<section id="ask-jobs">
+    <h2>Ask Jobs</h2>
+
+    <form method="post" action="{% url 'home' %}{% if filter_query %}?{{ filter_query }}{% endif %}#ask-jobs">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="ask_jobs">
+
+        <label for="ask-question">Question about the matching postings</label>
+        <input id="ask-question" name="question" value="{{ ask_question }}" required>
+        <button type="submit">Ask Jobs</button>
+    </form>
+
+    {% if ask_message %}
+        <p role="status">{{ ask_message }}</p>
+    {% endif %}
+
+    {% if ask_answers %}
+        <ul>
+            {% for item in ask_answers %}
+                <li>
+                    <p>{{ item.answer }}</p>
+                    <blockquote>{{ item.quote }}</blockquote>
+                    <a href="{{ item.url }}">{{ item.title }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
 
 <form method="post">
     {% csrf_token %}
