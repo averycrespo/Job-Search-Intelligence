@@ -165,14 +165,23 @@ def home(request):
     resume_error = ""
 
     is_ask_jobs = (
-        request.method == "POST" and request.POST.get("action") == "ask_jobs"
+        request.method == "POST" and 
+        request.POST.get("action") == "ask_jobs"
     )
+
+    is_find_remote_jobs = (
+        request.method == "POST" and
+        request.POST.get("action") == "find_remote_jobs"
+    )
+
+
     ask_question = ""
     ask_answers = []
     ask_message = ""
+    remote_shortlist = []
 
     # ---------  User Skill Form  --------- 
-    if request.method == "POST" and not is_ask_jobs:
+    if request.method == "POST" and not (is_ask_jobs or is_find_remote_jobs):
         if request.POST.get("action") == "detect_resume_skills":
             upload = request.FILES.get("resume_pdf")
 
@@ -249,6 +258,16 @@ def home(request):
             else:
                 if not ask_answers:
                     ask_message = NO_EVIDENCE
+
+    if is_find_remote_jobs:
+            from dashboard.job_shortlist import shortlist_remote_jobs
+    
+            remote_shortlist = shortlist_remote_jobs(
+                request.POST.get("goal", "").strip() or "Find remote software jobs",
+                request.session.get("my_skills", []),
+                title=query,
+                source=selected_source
+            )
 
     jobs = jobs.prefetch_related("skills")
     posting_skills = {
@@ -451,7 +470,8 @@ def home(request):
             "job_fit_rows": job_fit_rows,
             "ask_question": ask_question,
             "ask_answers": ask_answers,
-            "ask_message": ask_message
+            "ask_message": ask_message,
+            "remote_shortlist": remote_shortlist
         }
     )
 

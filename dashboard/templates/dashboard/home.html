@@ -85,6 +85,45 @@
     {% endif %}
 </section>
 
+<section id="remote-jobs">
+    <h2>Remote job shortlist</h2>
+
+    <form method="post" action="{% url 'home' %}{% if filter_query %}?{{ filter_query }}{% endif %}#remote-jobs">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="find_remote_jobs">
+
+        <label for="remote-job-goal">What kind of remote work are you looking for?</label>
+        <input
+            id="remote-job-goal"
+            name="goal"
+            placeholder="Backend work building Python APIs"
+        >
+        <button type="submit">Find remote jobs</button>
+    </form>
+
+    {% if remote_shortlist %}
+        <h3>Recommended postings ({{ remote_shortlist|length }})</h3>
+
+        <ol>
+            {% for item in remote_shortlist %}
+                <li>
+                    <a href="{{ item.job.url }}">{{ item.job.title }}</a>
+                    <span>{{ item.job.company }}</span>
+
+                    {% if item.detected_count %}
+                        <p>
+                            Missing skills:
+                            {{ item.missing_skills|join:", "|default:"None" }}
+                        </p>
+                    {% else %}
+                        <p>No skills detected in this posting.</p>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+</section>
+
 <form method="post">
     {% csrf_token %}
     <input type="hidden" name="action" value="detect_resume_skills">
