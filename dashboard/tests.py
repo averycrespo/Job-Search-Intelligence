@@ -694,3 +694,62 @@ class JobFitReportTests(TestCase):
                     [row["id"] for row in rows],
                     [1, 2, 3, 4, extra_job_id],
                 )
+
+class AskJobsFormTests(TestCase):
+     def test_ask_jobs_preserves_filters_and_renders_evidence(self):
+        filters = {
+            "q": "Backend",
+            "location": "Remote",
+            "source": "Manual pilot",
+        }
+        url = f"{reverse('home')}?{urlencode(filters)}"
+        question = "What Docker experience do the postings ask for?"
+        form_data = {"action": "ask_jobs", "question": question}
+
+        citation = {
+            "answer": "The posting asks for Docker deployment experience.",
+            "quote": "Experience deploying applications with Docker.",
+            "title": "Backend Engineer",
+            "url": "https://example.com/jobs/backend",
+        }
+
+        with patch(
+            "dashboard.management.commands.ask_jobs.answer_jobs",
+            side_effect=[[citation], []],
+        ) as answer_jobs:
+            response = self.client.post(url, form_data)
+
+            answer_jobs.assert_called_once_with(
+                question,
+                title="Backend",
+                location="Remote",
+                source="Manual pilot",
+            )
+            self.assertContains(response, citation["answer"])
+            self.assertContains(response, citation["quote"])
+            self.assertContains(
+                response,
+                '<a href="https://example.com/jobs/backend">Backend Engineer</a>',
+                html=True,
+            )
+            self.assertContains(response, f'value="{question}"')
+
+            answer_jobs.reset_mock()
+            response = self.client.post(url, form_data)
+
+            answer_jobs.assert_called_once_with(
+                question,
+                title="Backend",
+                location="Remote",
+                source="Manual pilot",
+            )
+            self.assertContains(
+                response,
+                '<p role="status">There isn\'t enough evidence in the matching postings to answer.</p>',
+                html=True,
+            )
+            self.assertNotContains(response, citation["url"])
+
+        # Django escapes & in HTML attributes. The form SHOULD retain the filters for the next question
+        action = url.replace("&", "&amp;") + "#ask-jobs"
+        self.assertContains(response, f'action="{action}"')
