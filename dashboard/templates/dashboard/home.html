@@ -56,6 +56,73 @@
     </select>
 </form>
 
+<section id="ask-jobs">
+    <h2>Ask Jobs</h2>
+
+    <form method="post" action="{% url 'home' %}{% if filter_query %}?{{ filter_query }}{% endif %}#ask-jobs">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="ask_jobs">
+
+        <label for="ask-question">Question about the matching postings</label>
+        <input id="ask-question" name="question" value="{{ ask_question }}" required>
+        <button type="submit">Ask Jobs</button>
+    </form>
+
+    {% if ask_message %}
+        <p role="status">{{ ask_message }}</p>
+    {% endif %}
+
+    {% if ask_answers %}
+        <ul>
+            {% for item in ask_answers %}
+                <li>
+                    <p>{{ item.answer }}</p>
+                    <blockquote>{{ item.quote }}</blockquote>
+                    <a href="{{ item.url }}">{{ item.title }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+
+<section id="remote-jobs">
+    <h2>Remote job shortlist</h2>
+
+    <form method="post" action="{% url 'home' %}{% if filter_query %}?{{ filter_query }}{% endif %}#remote-jobs">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="find_remote_jobs">
+
+        <label for="remote-job-goal">What kind of remote work are you looking for?</label>
+        <input
+            id="remote-job-goal"
+            name="goal"
+            placeholder="Backend work building Python APIs"
+        >
+        <button type="submit">Find remote jobs</button>
+    </form>
+
+    {% if remote_shortlist %}
+        <h3>Recommended postings ({{ remote_shortlist|length }})</h3>
+
+        <ol>
+            {% for item in remote_shortlist %}
+                <li>
+                    <a href="{{ item.job.url }}">{{ item.job.title }}</a>
+                    <span>{{ item.job.company }}</span>
+
+                    {% if item.detected_count %}
+                        <p>
+                            Missing skills:
+                            {{ item.missing_skills|join:", "|default:"None" }}
+                        </p>
+                    {% else %}
+                        <p>No skills detected in this posting.</p>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ol>
+    {% endif %}
+</section>
 
 <form method="post">
     {% csrf_token %}
@@ -128,30 +195,42 @@
 {% if job_fit_rows %}
     <section id="job-fit">
         <h3>Jobs to review first</h3>
-        <table>
-            <thead>
-                <tr>
-                    <th scope="col">Posting</th>
-                    <th scope="col">Detected skills matched</th>
-                    <th scope="col">Missing skills</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in job_fit_rows %}
+        <div id="job-fit-content">
+            <table>
+                <thead>
                     <tr>
-                        <th scope="row">
-                            <a href="{{ row.job.url }}">{{ row.job.title }}</a>
-                        </th>
-                        {% if row.detected_count %}
-                            <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
-                            <td>{{ row.missing_skills|join:", "|default:"None" }}</td>
-                        {% else %}
-                            <td colspan="2">No skills detected</td>
-                        {% endif %}
+                        <th scope="col">Posting</th>
+                        <th scope="col">Detected skills matched</th>
+                        <th scope="col">Missing skills</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for row in job_fit_rows %}
+                        <tr>
+                            <th scope="row">
+                                <a href="{{ row.job.url }}">{{ row.job.title }}</a>
+                            </th>
+                            {% if row.detected_count %}
+                                <td>{{ row.matched_count }} of {{ row.detected_count }}</td>
+                                <td>
+                                    {% if row.missing_skill_links %}
+                                        <ul>
+                                            {% for skill in row.missing_skill_links %}
+                                                <li><a href="{{ skill.url }}">{{ skill.name }}</a></li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
+                                        None
+                                    {% endif %}
+                                </td>
+                            {% else %}
+                                <td colspan="2">No skills detected</td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </section>
 {% endif %}
 

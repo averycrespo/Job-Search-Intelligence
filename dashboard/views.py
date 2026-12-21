@@ -16,6 +16,7 @@ from core.resume_parser import extract_pdf_resume_text
 from core.skill_learning_plan import find_best_skill_pair 
 from core.job_skill_fit import rank_jobs_by_skill_fit
 from core.skill_snapshot_diff import compare_skill_snapshots
+from django.core.management.base import CommandError
 
 
 # TODO:  
@@ -26,11 +27,9 @@ from core.skill_snapshot_diff import compare_skill_snapshots
 # visualizations
 # move it to postgresql
 # deploy it publically
-# 
-# create formal ingestion layer 
 
 # 4. Scheduled job runs
-# python  manage.py import_greenhouse CoVar --company "CoVar"
+# python  manage.py import_greenhouse CoVar --company "CoVar" (example)
 
 @require_POST
 def update_saved_job(request, job_id):
@@ -165,8 +164,24 @@ def home(request):
     resume_suggestions = None
     resume_error = ""
 
+    is_ask_jobs = (
+        request.method == "POST" and 
+        request.POST.get("action") == "ask_jobs"
+    )
+
+    is_find_remote_jobs = (
+        request.method == "POST" and
+        request.POST.get("action") == "find_remote_jobs"
+    )
+
+
+    ask_question = ""
+    ask_answers = []
+    ask_message = ""
+    remote_shortlist = []
+
     # ---------  User Skill Form  --------- 
-    if request.method == "POST":
+    if request.method == "POST" and not (is_ask_jobs or is_find_remote_jobs):
         if request.POST.get("action") == "detect_resume_skills":
             upload = request.FILES.get("resume_pdf")
 
@@ -224,6 +239,35 @@ def home(request):
     )
 
     jobs, latest_run = filter_jobs_by_source(jobs, selected_source)
+    if is_ask_jobs:
+        from dashboard.management.commands.ask_jobs import NO_EVIDENCE, answer_jobs
+
+        ask_question = request.POST.get("question", "").strip()
+        if not ask_question:
+            ask_message = "Enter a question about the matching postings."
+        else:
+            try:
+                ask_answers = answer_jobs(
+                    ask_question,
+                    title=query,
+                    location=selected_location,
+                    source=selected_source
+                )
+            except CommandError:
+                ask_message = "Ask Jobs couldn't generate an answer. Try again later."
+            else:
+                if not ask_answers:
+                    ask_message = NO_EVIDENCE
+
+    if is_find_remote_jobs:
+            from dashboard.job_shortlist import shortlist_remote_jobs
+    
+            remote_shortlist = shortlist_remote_jobs(
+                request.POST.get("goal", "").strip() or "Find remote software jobs",
+                request.session.get("my_skills", []),
+                title=query,
+                source=selected_source
+            )
 
     jobs = jobs.prefetch_related("skills")
     posting_skills = {
@@ -274,6 +318,24 @@ def home(request):
         filter_params["source"] = selected_source
 
     filter_query = urlencode(filter_params)
+
+    filter_suffix = f"?{filter_query}" if filter_query else ""
+
+    for row in job_fit_rows:
+        skills_by_name = {}
+        for skill in row["job"].skills.all():
+            skills_by_name.setdefault(skill.name.strip().casefold(), skill)
+
+        row["missing_skill_links"] = [
+            {
+                "name": name,
+                "url": reverse(
+                    "skill_detail", args=[skills_by_name[name.casefold()].pk],
+                ) + filter_suffix,
+            }
+            for name in row["missing_skills"]
+        ]
+
 
     skills = (
         Skill.objects.filter(jobs__in=jobs)
@@ -353,6 +415,17 @@ def home(request):
         "totalJobs": total_jobs,
         "coverage": market_coverage["coverage"],
         "recommendation": recommendation,
+        "jobFitRows": [
+            {
+                "id": row["job_id"],
+                "title": row["job"].title,
+                "url": row["job"].url,
+                "matchedCount": row["matched_count"],
+                "detectedCount": row["detected_count"],
+                "missingSkills": row["missing_skill_links"],
+            }
+            for row in job_fit_rows
+        ],
         "learningPlan": {
             "skills": learning_plan["skills"],
             "postingCount": learning_plan["posting_count"],
@@ -394,7 +467,11 @@ def home(request):
             "resume_suggestions": resume_suggestions,
             "insights_data": insights_data,
             "learning_plan": learning_plan,
-            "job_fit_rows": job_fit_rows
+            "job_fit_rows": job_fit_rows,
+            "ask_question": ask_question,
+            "ask_answers": ask_answers,
+            "ask_message": ask_message,
+            "remote_shortlist": remote_shortlist
         }
     )
 
@@ -430,10 +507,27 @@ def skill_trends(request):
     older_run, older = latest_week_observations(runs, older_week)
     newer_run, newer = latest_week_observations(runs, newer_week)
 
+    older_version = older_run.detector_version
+    newer_version = newer_run.detector_version
+
     if not older or not newer:
         context["message"] = "One of the selected runs has no saved posting observations."
         return render(request, "dashboard/skill_trends.html", context)
 
+
+    if older_run.skipped or newer_run.skipped:
+        context["message"] = (
+            "Comparison is incomplete because one or more postings were skipped during import."
+        )
+        return render(request, "dashboard/skill_trends.html", context)
+    if not older_version or not newer_version:
+        context["detector_notice"] = ("The detector version is unknown for one or both snapshots.")
+    elif older_version != newer_version:
+        context["detector_notice"] = (
+            f"These snapshots used different skill detector version "
+            f"({older_version} and {newer_version}). "
+            "Some changes may reflect how skills were detected."
+        )
     old_counts = Counter(skill for names in older.values() for skill in set(names))
     new_counts = Counter(skill for names in newer.values() for skill in set(names))
 

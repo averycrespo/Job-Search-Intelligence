@@ -20,6 +20,8 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject 
 from unittest.mock import patch
 
+from core.skill_pipeline import SKILL_DETECTOR_VERSION
+
 
 class ImportJobTests(TestCase):
     # Valid and Invalid Job posting test case 
@@ -495,3 +497,259 @@ class SkillTrendsTests(TestCase):
                 self.assertContains(
                     detail, f'<a href="{job.url}">{job.title}</a>', html=True
                 )
+
+    def test_partial_greenhouse_import_marks_trends_comparison_incomplete(self):
+        board = "partial-demo"
+        source = f"Greenhouse/{board}"
+        kept = {
+            "internal_job_id": 1,
+            "title": "Backend Engineer",
+            "location": {"name": "Remote"},
+            "content": "<p>Experience with Docker.</p>",
+            "absolute_url": "https://example.com/jobs/kept",
+        }
+        skipped = {
+            **kept,
+            "internal_job_id": 2,
+            "title": "Platform Engineer",
+            "absolute_url": "https://example.com/jobs/skipped",
+        }
+
+        responses = [
+            BytesIO(json.dumps({"jobs": [kept, skipped]}).encode("utf-8")),
+            BytesIO(
+                json.dumps({"jobs": [kept, {**skipped, "content": ""}]}).encode("utf-8")
+            ),
+        ]
+
+        with patch("core.greenhouse.urlopen", side_effect=responses):
+            call_command("import_greenhouse", board, company="Example", stdout=StringIO())
+            call_command("import_greenhouse", board, company="Example", stdout=StringIO())
+
+        older, newer = IngestionRun.objects.filter(source=source).order_by("pk")
+        IngestionRun.objects.filter(pk=older.pk).update(
+            finished_at=newer.finished_at - timedelta(days=8)
+        )
+
+        self.assertEqual(older.observations.count(), 2)
+        self.assertEqual(newer.status, IngestionRun.Status.SUCCEEDED)
+        self.assertEqual(newer.skipped, 1)
+        self.assertEqual(newer.observations.count(), 1)
+        self.assertEqual(newer.detector_version, SKILL_DETECTOR_VERSION)
+
+
+        url = reverse("skill_trends")
+        for filters in ({"source": source}, {"source": source, "skill": "Docker"}):
+            with self.subTest(filters=filters):
+                response = self.client.get(url, filters)
+
+                self.assertContains(response, "Comparison is incomplete")
+                self.assertNotContains(response, "Change (percentage points)")
+                self.assertNotContains(response, "Removed postings mentioning the skill")
+
+    def test_detector_version_notice_keeps_comparison_visible(self):
+        source = "Greenhouse/version-demo"
+        now = timezone.now()
+
+        older = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now - timedelta(days=8),
+        )
+        newer = IngestionRun.objects.create(
+            source=source,
+            status=IngestionRun.Status.SUCCEEDED,
+            finished_at=now,
+            detector_version="1",
+        )
+
+        job = Job.objects.create(
+            title="Backend Engineer",
+            company="Example Company",
+            location="Remote",
+            description="Experience with Docker.",
+            url="https://example.com/jobs/backend",
+            source=source,
+        )
+        for run in (older, newer):
+            PostingObservation.objects.create(
+                run=run,
+                job=job,
+                skill_names=["Docker"],
+            )
+
+        url = reverse("skill_trends")
+        cases = [
+            ("2", "Some changes may reflect how skills were detected."),
+            ("", "The detector version is unknown for one or both snapshots."),
+            ("1", None),
+        ]
+
+        for older_version, expected_notice in cases:
+            older.detector_version = older_version
+            older.save(update_fields=["detector_version"])
+
+            for skill in ("", "Docker"):
+                with self.subTest(older_version=older_version, skill=skill):
+                    response = self.client.get(
+                        url, {"source": source, "skill": skill}
+                    )
+
+                    self.assertContains(response, "Change (percentage points)")
+                    if expected_notice is None:
+                        self.assertIsNone(response.context.get("detector_notice"))
+                    else:
+                        self.assertContains(response, expected_notice)
+
+class JobFitReportTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        python = Skill.objects.create(name="Python")
+        docker = Skill.objects.create(name="Docker")
+
+        postings = [
+            (1, "Backend", "Remote", "Manual", [python]),
+            (2, "Backend", "Remote", "Manual", [python, docker]),
+            (3, "Backend", "Remote", "Manual", []),
+            (4, "Backend", "Remote", "Manual", [docker]),
+            (5, "Frontend", "Remote", "Manual", [python]),
+            (6, "Backend", "Onsite", "Manual", [python]),
+            (7, "Backend", "Remote", "Other", [python]),
+        ]
+
+        for job_id, title, location, source, skills in postings:
+            job = Job.objects.create(
+                pk=job_id,
+                title=f"{title} Engineer {job_id}",
+                company="Example Company",
+                location=location,
+                source=source,
+                description="Example posting",
+                url=f"https://example.com/jobs/{job_id}",
+            )
+            job.skills.add(*skills)
+
+    def get_job_fit_rows(self, response):
+        self.assertEqual(response.status_code, 200)
+        payload = re.search(
+            r'<script id="dashboard-insights-data" type="application/json">'
+            r'(.*?)</script>',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(payload, "Dashboard JSON payload is missing")
+        return json.loads(payload.group(1))["jobFitRows"]
+
+    def test_job_fit_filters_ranking_and_fallback(self):
+        session = self.client.session
+        session["my_skills"] = ["Python"]
+        session.save()
+
+        url = reverse("home")
+        filters = {"q": "Backend", "location": "Remote", "source": "Manual"}
+
+        response = self.client.get(url, filters)
+        rows = self.get_job_fit_rows(response)
+
+        self.assertEqual([row["id"] for row in rows], [1, 2, 4, 3])
+        docker = Skill.objects.get(name="Docker")
+        docker_url = (
+            reverse("skill_detail", args=[docker.pk])
+            + "?"
+            + urlencode(filters)
+        )
+        docker_link = {"name": "Docker", "url": docker_url}
+
+        self.assertEqual(
+            [row["missingSkills"] for row in rows],
+            [[], [docker_link], [docker_link], []],
+        )
+
+        self.assertEqual(rows[-1]["detectedCount"], 0)
+
+        fallback = re.search(
+            r'<div id="job-fit-content">\s*(<table>.*?</table>)',
+            response.content.decode(),
+            re.DOTALL,
+        )
+        self.assertIsNotNone(fallback, "Django fallback table is missing")
+        table = fallback.group(1)
+        self.assertIn(f'<a href="{docker_url}">Docker</a>', unescape(table))
+
+        self.assertEqual(
+            re.findall(r'<a href="https://example\.com/jobs/(\d+)">', table),
+            ["1", "2", "4", "3"],
+        )
+        last_row = table.rsplit("<tr>", 1)[-1]
+        self.assertIn("No skills detected", last_row)
+
+        for filter_name, extra_job_id in [("q", 5), ("location", 6), ("source", 7)]:
+            with self.subTest(removed_filter=filter_name):
+                remaining_filters = filters.copy()
+                del remaining_filters[filter_name]
+
+                response = self.client.get(url, remaining_filters)
+                rows = self.get_job_fit_rows(response)
+                self.assertCountEqual(
+                    [row["id"] for row in rows],
+                    [1, 2, 3, 4, extra_job_id],
+                )
+
+class AskJobsFormTests(TestCase):
+     def test_ask_jobs_preserves_filters_and_renders_evidence(self):
+        filters = {
+            "q": "Backend",
+            "location": "Remote",
+            "source": "Manual pilot",
+        }
+        url = f"{reverse('home')}?{urlencode(filters)}"
+        question = "What Docker experience do the postings ask for?"
+        form_data = {"action": "ask_jobs", "question": question}
+
+        citation = {
+            "answer": "The posting asks for Docker deployment experience.",
+            "quote": "Experience deploying applications with Docker.",
+            "title": "Backend Engineer",
+            "url": "https://example.com/jobs/backend",
+        }
+
+        with patch(
+            "dashboard.management.commands.ask_jobs.answer_jobs",
+            side_effect=[[citation], []],
+        ) as answer_jobs:
+            response = self.client.post(url, form_data)
+
+            answer_jobs.assert_called_once_with(
+                question,
+                title="Backend",
+                location="Remote",
+                source="Manual pilot",
+            )
+            self.assertContains(response, citation["answer"])
+            self.assertContains(response, citation["quote"])
+            self.assertContains(
+                response,
+                '<a href="https://example.com/jobs/backend">Backend Engineer</a>',
+                html=True,
+            )
+            self.assertContains(response, f'value="{question}"')
+
+            answer_jobs.reset_mock()
+            response = self.client.post(url, form_data)
+
+            answer_jobs.assert_called_once_with(
+                question,
+                title="Backend",
+                location="Remote",
+                source="Manual pilot",
+            )
+            self.assertContains(
+                response,
+                '<p role="status">There isn\'t enough evidence in the matching postings to answer.</p>',
+                html=True,
+            )
+            self.assertNotContains(response, citation["url"])
+
+        # Django escapes & in HTML attributes. The form SHOULD retain the filters for the next question
+        action = url.replace("&", "&amp;") + "#ask-jobs"
+        self.assertContains(response, f'action="{action}"')
